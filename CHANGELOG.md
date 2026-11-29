@@ -15,7 +15,23 @@ resolves to the latest release, so a citation of it stays valid.
 
 ## [Unreleased]
 
+### Added
+
+- **See who else has a project open.** When someone else has the same bench
+  open, a note at the top of the 3D view names them. If they change something,
+  it offers *Reload* instead of leaving a stale bench on screen to be edited
+  over; a move still waiting to be saved is sent first. Held in the server's
+  memory only, like the undo history.
+- **Which version is running.** `GET /api/version` returns the server's git
+  commit (no login needed), and the gallery shows a small `v <commit>`, marked
+  when the page and the server differ, so an old tab after an update is easy to
+  spot.
+
 ### Fixed
+
+- **"Edited 1 day ago" on every card after an update.** A card's edit time came
+  from the scene file's modification time, which also changes on a `git pull`
+  or a data migration. It now records the last edit made in the app.
 
 - **One unreadable STEP file in `cad/` stopped every project from opening.**
   It is now skipped with a one-line message in the server's terminal, in
@@ -44,8 +60,11 @@ resolves to the latest release, so a citation of it stays valid.
 - **Gallery cards show a saved picture of the bench.** The editor takes the
   picture from the view already on screen, when you leave a bench or from
   *Export figure → Use as gallery thumbnail*, and the gallery shows that file
-  instead of every browser rendering every bench. A card whose bench changed
-  since its picture was taken is marked *outdated* until the next one.
+  instead of every browser rendering every bench. A picture older than its
+  bench is retaken the next time you leave that bench.
+- **Benches and the gallery open faster.** Large responses are sent gzipped
+  (a CAD bench's payload shrinks about four times), and a bench's payload is
+  built once and reused until someone edits it, instead of for every visitor.
 - **One model per part; the Simple / Detailed switch is gone.** Every part has
   exactly one model, `components/<Group>/<Model>/model.usda`, instead of a
   light `lo.usda` and a detailed `hi.usda`, and the editor always draws it.

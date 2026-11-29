@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Imported for what it does, not for a name: it builds the Flask app.
 import server  # noqa: E402, F401
-from backend import history  # noqa: E402
+from backend import history, payload, projects  # noqa: E402
 import setup_projects  # noqa: E402
 from backend import config  # noqa: E402
 
@@ -42,3 +42,7 @@ def isolated_backend(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(config, "BUILD_DIR", str(build_dir))
     monkeypatch.setattr(config, "AUTH_PASSWORD", "")
     monkeypatch.setattr(history, "_HISTORY", {})
+    # Response caches start empty too: they key on file stamps, so a stale
+    # entry is unlikely, but a test should never be answered by another's.
+    monkeypatch.setattr(projects, "_SUMMARY_CACHE", {})
+    monkeypatch.setattr(payload, "_BENCH_CACHE", payload.OrderedDict())

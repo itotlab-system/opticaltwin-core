@@ -41,6 +41,7 @@ def require_login():
         not config.AUTH_PASSWORD
         or request.method == "OPTIONS"
         or request.path.startswith("/api/auth/")
+        or request.path == "/api/version"   # deploy check, no scene data
     ):
         return None
     if not session.get("authenticated"):

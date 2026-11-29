@@ -7,6 +7,10 @@ import Viewport, {
 } from "./scene/Viewport";
 import Outliner from "./ui/Outliner";
 import PartBrowser from "./ui/PartBrowser";
+import AssemblyEditor from "./ui/AssemblyEditor";
+import {
+  ASSEMBLY_KEY, buildOption, editableAssembly, mainParts, supportOptions,
+} from "./assemblies";
 import Inspector from "./ui/Inspector";
 import PanelResizer from "./ui/PanelResizer";
 import SegmentPopover from "./ui/SegmentPopover";
@@ -29,6 +33,8 @@ import { buildSnapshotFilename, downloadBlob } from "./snapshot";
 import { modelOptionsFor } from "./modelPicker";
 
 import type {
+  AssemblyCatalog,
+  FreeAssemblyDraft,
   BeamSegment,
   Component,
   ComponentGroup,
@@ -56,6 +62,7 @@ import { useCallouts } from "./hooks/useCallouts";
 import { useGallery } from "./hooks/useGallery";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useBusy } from "./hooks/useBusy";
+import { usePresence } from "./hooks/usePresence";
 
 export default function App() {
   const { t, setBgProject, editorName } = useSettings();
@@ -86,6 +93,21 @@ export default function App() {
   // The "build from a photo" screen, over the editor.
   const [photoOpen, setPhotoOpen] = useState(false);
   useEffect(() => { if (!current) setPhotoOpen(false); }, [current]);
+  // 2D assembly builder: verified layouts (fetched on first use), the main-part
+  // picker, the builder (new, or reopened over a placed group), the draft being placed.
+  // editor (new, or reopened over a placed group), and the draft being placed.
+  const [assemblyCatalog, setAssemblyCatalog] = useState<AssemblyCatalog | null>(null);
+  const [browsingAssemblies, setBrowsingAssemblies] = useState(false);
+  const [editingAssembly, setEditingAssembly] = useState<{
+    mainAsset: string; groupId?: string; draft?: FreeAssemblyDraft;
+  } | null>(null);
+  const [assemblyDraft, setAssemblyDraft] = useState<FreeAssemblyDraft | null>(null);
+  // The draft's members as the editor drew them, geometry included: the ghost.
+  const [assemblyGhost, setAssemblyGhost] = useState<Component[]>([]);
+  useEffect(() => {
+    setBrowsingAssemblies(false); setEditingAssembly(null); setAssemblyDraft(null);
+  }, [current]);
+  useEffect(() => { if (!isPlacing) setAssemblyDraft(null); }, [isPlacing]);
   // Which beam leg is being edited, straight in the 3D viewport.
   const [selectedSegment, setSelectedSegment] = useState<BeamSegment | null>(null);
   const [showOutliner, setShowOutliner] = useState(true);
@@ -328,6 +350,18 @@ export default function App() {
       && g.members.every((m) => selection.includes(m)) ? g : null;
   })();
 
+  // A selected group whose members were all placed by the 2D assembly editor.
+  const isPlacedAssembly = Boolean(selectedGroup && components
+    .filter((c) => selectedGroup.members.includes(c.name))
+    .every((c) => c.attrs.assemblyKey === ASSEMBLY_KEY));
+  // Support choices for the main part being built: only the mounts that fit it.
+  const assemblySupports = data && editingAssembly
+    ? supportOptions(data.library, data.libraryPreviews, editingAssembly.mainAsset) : null;
+  const assemblyBuild = editingAssembly && assemblyCatalog && data && assemblySupports
+    ? buildOption(editingAssembly.mainAsset, assemblyCatalog, data.libraryPreviews ?? {},
+      assemblySupports)
+    : null;
+
   const prevComp = (() => {
     if (!selectedComp) return null;
 
@@ -345,6 +379,27 @@ export default function App() {
       pendingSave.current = null;
       void run();
     }, delayMs);
+  }
+
+  const presence = usePresence(current);
+
+  // Someone else changed the bench: save anything pending first, so the reload
+  // keeps this tab's own last move instead of dropping it.
+  async function reloadForPresence() {
+    if (!current) return;
+    await flushPendingSave();
+    // A full payload rebuild after someone else's edit: several seconds on a
+    // CAD bench, so show the same wait as opening it.
+    const fresh = await runBusy(t("busy_opening"), () => api.getProject(current));
+    dataRef.current = fresh;
+    setData(fresh);
+    presence.markReloaded();
+  }
+
+  function presenceNames() {
+    const names = [...new Set(presence.others.map((o) => o.name))];
+    return names.map((n) => (n ? t("presence_name", { name: n }) : t("presence_someone")))
+      .join(t("presence_list_sep"));
   }
 
   async function flushPendingSave() {
@@ -714,6 +769,7 @@ export default function App() {
   }
 
   function handleStartPlacing() {
+    setAssemblyDraft(null);
     setPinMode(false);
     setIsPlacing(true);
     setStatus(t("placing_hint"));
@@ -737,7 +793,86 @@ export default function App() {
     }
   }
 
+  async function loadAssemblies(): Promise<AssemblyCatalog | null> {
+    if (assemblyCatalog) return assemblyCatalog;
+    try {
+      const catalog = await api.listAssemblies();
+      setAssemblyCatalog(catalog);
+      return catalog;
+    } catch {
+      setStatus(t("assembly_load_failed"));
+      return null;
+    }
+  }
+
+  // Asked once, quietly, so "Build in 2D" can be left out where there are no
+  // recipes to build from (the public export ships none). A failure here only
+  // hides the button; opening the builder still reports one.
+  useEffect(() => {
+    api.listAssemblies().then(setAssemblyCatalog).catch(() => undefined);
+  }, []);
+
+  function openAssemblyBrowser() {
+    setBrowsingAssemblies(true);
+    void loadAssemblies();
+  }
+
+  /** The selected group, if it is a placed 2D assembly: reopen it in the editor. */
+  async function editSelectedAssembly() {
+    const catalog = await loadAssemblies();
+    const found = editableAssembly(selectedGroup, components, data?.board.bbox?.max[2] ?? 0);
+    if (!found || !catalog) return;
+    setIsPlacing(false);
+    setEditingAssembly({ mainAsset: found.mainAsset, groupId: found.groupId, draft: found.draft });
+  }
+
+  async function confirmAssembly(draft: FreeAssemblyDraft, models: Component[]) {
+    const editing = editingAssembly;
+    if (!current || !editing) return;
+    if (!editing.groupId) {
+      // A new assembly: close the editor and place it with a click on the board.
+      setEditingAssembly(null);
+      setPinMode(false);
+      setSelection([]);
+      setAssemblyDraft(draft);
+      setAssemblyGhost(models);
+      setIsPlacing(true);
+      setStatus(t("assembly_place_hint"));
+      return;
+    }
+    await flushPendingSave();
+    try {
+      const next = await runBusy(t("busy_placing"),
+        () => api.updateAssembly(current, editing.groupId!, draft));
+      setData(next);
+      setSelection(next.names);
+      setEnteredGroupId(null);
+      setEditingAssembly(null);
+      setStatus(t("assembly_updated_status"));
+    } catch {
+      setStatus(t("assembly_update_failed_status"));
+    }
+  }
+
   async function onPlace(point: THREE.Vector3, snap = true) {
+    if (current && assemblyDraft) {
+      const draft = assemblyDraft;
+      setIsPlacing(false);
+      await flushPendingSave();
+      try {
+        const r = await runBusy(t("busy_placing"),
+          () => api.addAssembly(current, draft, point.x, point.y));
+        // Merge the new parts in (like a single placement), then the groups.
+        await applyMove(r);
+        setData((d) => (d ? { ...d, groups: r.groups } : d));
+        setSelection(r.names);
+        setEnteredGroupId(null);
+        setStatus(t("assembly_placed_status"));
+      } catch {
+        setStatus(t("assembly_place_failed"));
+      }
+      return;
+    }
     if (!current || !asset) return;
     setIsPlacing(false);
     // The answer carries the new part itself; merging it keeps every other
@@ -1069,6 +1204,7 @@ export default function App() {
               onAssetChange={setAsset}
               onAdd={handleStartPlacing}
               onBrowse={() => setBrowsingParts(true)}
+              onBuildAssembly={assemblyCatalog?.recipes.length ? openAssemblyBrowser : undefined}
               isPlacing={isPlacing}
             />
           )}
@@ -1086,7 +1222,51 @@ export default function App() {
             onClose={() => setBrowsingParts(false)}
           />
         )}
+        {browsingAssemblies && data && (
+          <PartBrowser
+            title={t("assembly_browser_title")}
+            library={mainParts(data.library, data.libraryPreviews)}
+            previews={data.libraryPreviews}
+            asset=""
+            onClose={() => setBrowsingAssemblies(false)}
+            onPick={(picked) => {
+              setBrowsingAssemblies(false);
+              setIsPlacing(false);
+              setEditingAssembly({ mainAsset: picked });
+            }}
+          />
+        )}
+        {editingAssembly && current && assemblyBuild && assemblySupports && (
+          <AssemblyEditor
+            key={`${editingAssembly.mainAsset}:${editingAssembly.groupId ?? "new"}`}
+            option={assemblyBuild.option}
+            initialIncluded={assemblyBuild.included}
+            verified={assemblyBuild.verified}
+            supportModels={data?.libraryPreviews}
+            supportOptions={assemblySupports}
+            initialDraft={editingAssembly.draft}
+            projectName={current}
+            onClose={() => setEditingAssembly(null)}
+            onConfirm={(draft, models) => { void confirmAssembly(draft, models); }}
+          />
+        )}
         <div className="viewport">
+          {data && (presence.others.length > 0 || presence.editedBy !== null) && (
+            <div className="presence-banner" role="status" data-testid="presence-banner">
+              {presence.editedBy !== null ? (
+                <>
+                  <span>{presence.editedBy
+                    ? t("presence_edited", { name: t("presence_name", { name: presence.editedBy }) })
+                    : t("presence_edited_anon")}</span>
+                  <button type="button" onClick={() => { void reloadForPresence(); }}>
+                    {t("presence_reload")}
+                  </button>
+                </>
+              ) : (
+                <span>{t("presence_others", { names: presenceNames() })}</span>
+              )}
+            </div>
+          )}
           {busyVisible && busy && (
             <div className="lod-loading" role="status" aria-live="polite">
               <div className="lod-loading-card">
@@ -1122,6 +1302,7 @@ export default function App() {
               onDrillIn={handleDrillIn}
               isPlacing={isPlacing}
               placingAsset={asset}
+              placingAssembly={isPlacing && assemblyDraft ? assemblyGhost : undefined}
               libraryPreviews={data.libraryPreviews}
               library={data.library}
               onPlace={isPlacing ? onPlace : undefined}
@@ -1191,6 +1372,7 @@ export default function App() {
                 modelOptionsFor(data?.library ?? [], selectedComp?.type ?? "")
               }
               onChangeModel={onChangeModel}
+              onEditAssembly={isPlacedAssembly ? () => { void editSelectedAssembly(); } : undefined}
             />
           )}
         </aside>

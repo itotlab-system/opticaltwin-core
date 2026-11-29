@@ -12,7 +12,7 @@ test.afterEach(async ({ page, baseURL }) => {
     .catch(() => undefined);
 });
 
-test("a saved view becomes the gallery picture, outdated after an edit", async ({ page, baseURL }) => {
+test("a saved view becomes the gallery picture, and an edit makes it due for a retake", async ({ page, baseURL }) => {
   project = `e2e-thumb-${Date.now()}`;
   await page.request.post(`${baseURL}/api/projects`, {
     data: { name: project, template: "from_laser", beamHeight: 100 },
@@ -43,9 +43,10 @@ test("a saved view becomes the gallery picture, outdated after an edit", async (
   const img = card.getByTestId("card-thumbnail");
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(480);
-  await expect(card.locator(".card-thumb-outdated")).toHaveCount(0);
 
-  // An edit since the picture was taken marks it outdated (still shown).
+  // An edit since the picture was taken makes it due for a retake (which
+  // leaving the bench does); the card keeps showing it with no tag — the
+  // layer also changes without a visible change (a migration, a git pull).
   const data = await (await page.request.get(`${baseURL}/api/projects/${project}`)).json();
   const laser = data.components[0].name;
   await page.request.post(`${baseURL}/api/projects/${project}/components/${laser}`, {
@@ -55,7 +56,7 @@ test("a saved view becomes the gallery picture, outdated after an edit", async (
   await loginIfNeeded(page);
   const again = page.locator(".card", { hasText: project }).first();
   await expect(again.getByTestId("card-thumbnail")).toBeVisible();
-  await expect(again.locator(".card-thumb-outdated")).toBeVisible();
+  expect((await summary())?.current).toBe(false);
 });
 
 test("leaving a bench refreshes its picture when it is missing or outdated", async ({ page, baseURL }) => {

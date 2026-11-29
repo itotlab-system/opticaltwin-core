@@ -331,7 +331,8 @@ export function useBenchThumbnails(
 
   const order = useMemo(() => {
     const wanted = projects
-      .filter((p) => cachedBenchThumb(p) === undefined)
+      // An unreadable bench has nothing to draw; its card says so instead.
+      .filter((p) => !p.error && cachedBenchThumb(p) === undefined)
       .map((p) => p.name);
     const onScreen = new Set(visible);
     return [

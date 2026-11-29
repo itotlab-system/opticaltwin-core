@@ -62,7 +62,9 @@ export default function GroupOutline({
       <Line points={top} {...common} />
       {risers.map((points, i) => <Line key={i} points={points} {...common} />)}
       {label && (
-        <Html position={[x0, y1, z1]} style={{ pointerEvents: "none" }}>
+        // drei's default z-index is in the millions, which floated the label
+        // over the part browser and the 2D builder; keep it under dialogs.
+        <Html position={[x0, y1, z1]} zIndexRange={[20, 10]} style={{ pointerEvents: "none" }}>
           <div className="group-label sel" style={{ borderColor: color, color }}>
             {label}
           </div>

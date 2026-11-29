@@ -226,15 +226,21 @@ export interface ProjectSummary {
   // never from the layer — see PROJECT_META_FILE in server.py.
   folder?: string;
   archived?: boolean;
-  // Who made the most recent edit, for "山田 · 1 分前に編集". "" when unknown:
-  // the server only names someone when their recorded edit is what the layer's
-  // mtime says it is — see _last_editor in server.py.
+  // The last edit made through the app, for "山田 · 1 分前に編集", from
+  // projects/<n>/activity.json — see _last_edit in backend/activity.py.
+  // Not `modified`: the layer is also rewritten when nobody edits (git pull,
+  // data migrations). lastEditor is "" for an anonymous edit; lastEditedAt is
+  // 0 (epoch seconds otherwise) for a project nobody has edited in the app.
   lastEditor?: string;
+  lastEditedAt?: number;
   // The saved gallery picture (projects/<n>/thumbnail.png), taken in the
   // editor's Detailed view. null = none yet. `v` changes with every new
   // picture (cache key for its URL); `current` is false once the bench has
   // been edited since — see backend/thumbnails.py.
   thumbnail?: { v: string; current: boolean } | null;
+  // Set when the server could not open setup.usda (e.g. a merge conflict
+  // left in it). The card says so instead of the whole gallery failing.
+  error?: string;
 }
 
 export interface Template {
@@ -302,4 +308,59 @@ export interface LaserOption {
 export interface NewProjectStart {
   laser?: string;
   beamHeight?: number;
+}
+
+// ----- 2D assembly builder (GET /api/assemblies) -----
+
+/** One member's pose in a draft: XY relative to the main part, Z above the board top. */
+export interface FreeAssemblyMemberPose {
+  /** Slot id: "main", "mount", "holder", "post", "holder_2", ... */
+  name: string;
+  /** Catalogue model chosen for this slot. Omitted = the slot's default. */
+  asset?: string;
+  x: number;
+  y: number;
+  z: number;
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+}
+
+export interface FreeAssemblyDraft {
+  /** The main part's asset. */
+  key: string;
+  members: FreeAssemblyMemberPose[];
+}
+
+/** What the builder edits: one main part plus support slots, as components. */
+export interface AssemblyPart {
+  key: string;
+  label: string;
+  anchor: string;
+  memberCount: number;
+  /** All slots, relative to the main part in XY and the board top in Z. */
+  preview: Component[];
+}
+
+/** A verified starting layout from the demo bench, for one main part. */
+export interface AssemblyRecipe {
+  key: string;
+  label: string;
+  mainAsset: string;
+  members: (Omit<FreeAssemblyMemberPose, "name" | "asset"> & {
+    id: string; type: string; asset: string;
+  })[];
+}
+
+export interface AssemblyCatalog {
+  recipes: AssemblyRecipe[];
+  supportTypes: string[];
+}
+
+/** The reply to a presence heartbeat (backend/presence.py). */
+export interface PresenceState {
+  /** The other open tabs on this project; name is "" when they never gave one. */
+  others: { name: string }[];
+  /** The latest edit made from any other tab, or null if none since the server started. */
+  lastOtherEdit: { seq: number; name: string } | null;
 }

@@ -7,6 +7,7 @@ Modules are layered; a module imports only from the ones above it:
 
     config                         paths and the login password
     scene                          opening a project, its component prims
+    presence                       who else has a project open (in memory)
     components, placement          reading assets; transforms and links
     beam, board, library, catalog  beam tracing, breadboard, parts catalogue
     activity, history              who edited; undo snapshots
@@ -16,6 +17,7 @@ Modules are layered; a module imports only from the ones above it:
     beam_edit, lasers              editing the beam; starting from a laser
     editing, undo, projects,       the routes, one blueprint per area
     photo, auth, static
+    compression                    gzips large JSON responses on the way out
 
 Two rules keep the tests honest:
 
@@ -45,10 +47,11 @@ def create_app():
     app.secret_key = os.environ.get("OT_SESSION_SECRET") or secrets.token_hex(32)
 
     from backend import (
-        auth, beam_edit, callouts, editing, glb, groups, library, photo, pins,
-        projects, static, thumbnails, undo,
+        assemblies, auth, beam_edit, callouts, compression, editing, glb, groups, library,
+        photo, pins, presence, projects, static, thumbnails, undo, version,
     )
     for module in (auth, projects, editing, undo, beam_edit, callouts, groups,
-                   pins, photo, thumbnails, library, glb, static):
+                   pins, presence, photo, thumbnails, library, assemblies, glb, version, static,
+                   compression):
         app.register_blueprint(module.bp)
     return app

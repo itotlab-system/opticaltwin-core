@@ -585,7 +585,7 @@ function Part({ c, selected }: { c: Component; selected: boolean }) {
 
 export default function Component3D({
   c, selected, onSelect, onDoubleClick,
-  setRef, ghost = false, interactive = true,
+  setRef, ghost = false, interactive = true, showSelectionRing = true,
 } : {
   c: Component;
   selected: boolean;
@@ -605,6 +605,8 @@ export default function Component3D({
   setRef: (name: string, ref: THREE.Group | null) => void;
   ghost?: boolean;
   interactive?: boolean;
+  /** The blue foot ring; off in the 2D assembly editor's side views. */
+  showSelectionRing?: boolean;
 }) {
   const ref = useRef<THREE.Group>(null!);
   const fr = footRadius(c);
@@ -683,7 +685,7 @@ export default function Component3D({
           the parts behind it, and — being a drei <Html> inside the element R3F
           listens on — steal the clicks meant for it. */}
 
-      {selected && (
+      {selected && showSelectionRing && (
         <mesh position={[selectionRingX, 0, selectionRingZ]}>
           <ringGeometry args={[fr, fr + 5, 48]} />
           <meshBasicMaterial color="#4c8dff" transparent opacity={0.65} side={THREE.DoubleSide} />

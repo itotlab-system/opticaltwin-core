@@ -14,7 +14,8 @@ from opticaltwin import templates as tpl
 import setup_projects
 
 from backend import config
-from backend.activity import _activity_path, _last_editor
+from backend import scene
+from backend.activity import _activity_path, _last_edit
 from backend.board import _board
 from backend.history import _forget_history, _rename_history
 from backend.lasers import (
@@ -51,28 +52,66 @@ def _project_summary(name):
     a cached thumbnail is stale, so it must change whenever the setup does.
     """
     setup = os.path.join(config.PROJECTS_DIR, name, "setup.usda")
-    stage = Usd.Stage.Open(setup)
-    types = [p.GetAttribute("optics:type").Get() for p in _component_prims(stage)]
     try:
         modified = os.path.getmtime(setup)
     except OSError:
         modified = 0.0
-    # The board's footprint: which bench this is, in the terms the lab uses for
-    # them. One bounded prim per project, so it costs little on the listing.
-    board = _board(stage)
     meta = _project_meta(name)
+    last_editor, last_edited_at = _last_edit(name)
     return dict(
         name=name,
-        components=len(types),
-        types=types,
+        **_scene_summary(setup),
         modified=modified,
-        boardSizeX=_card_size(board["sizeX"]),
-        boardSizeY=_card_size(board["sizeY"]),
         folder=meta["folder"],
         archived=meta["archived"],
-        lastEditor=_last_editor(name, modified),
+        # The card's "山田 · 1 日前に編集". From the activity sidecar, not
+        # `modified`: the layer also changes when nobody edits (git pull,
+        # migrations), and `modified` stays only the thumbnail's cache key.
+        lastEditor=last_editor,
+        lastEditedAt=last_edited_at,
         thumbnail=_thumbnail_summary(name),
     )
+
+# setup path -> (scene stamp, card fields read from the composed stage).
+# Opening each stage was nearly the whole cost of a listing (~80 ms a project,
+# so the gallery slowed by a second every dozen projects); the sidecar fields
+# above are a few small file reads and stay live.
+_SUMMARY_CACHE = {}
+
+def _open_stage(setup):
+    return Usd.Stage.Open(setup)
+
+def _scene_summary(setup):
+    """Part count, types and board footprint, recomposed only on a change.
+
+    Never raises. A layer USD cannot open -- a merge conflict left in it, a
+    hand edit gone wrong -- becomes a card saying so, instead of an error that
+    blanks the whole gallery and hides every other team's bench with it.
+    """
+    stamp = scene._scene_stamp(setup)
+    cached = _SUMMARY_CACHE.get(setup)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    try:
+        stage = _open_stage(setup)
+        types = [p.GetAttribute("optics:type").Get() for p in _component_prims(stage)]
+        # The board's footprint: which bench this is, in the terms the lab
+        # uses for them.
+        board = _board(stage)
+        fields = dict(
+            components=len(types),
+            types=types,
+            boardSizeX=_card_size(board["sizeX"]),
+            boardSizeY=_card_size(board["sizeY"]),
+        )
+    except Exception as exc:
+        fields = dict(
+            components=0, types=[], boardSizeX=0.0, boardSizeY=0.0,
+            error=str(exc).strip().splitlines()[0][:200] if str(exc).strip()
+            else type(exc).__name__,
+        )
+    _SUMMARY_CACHE[setup] = (stamp, fields)
+    return fields
 
 # How a project is filed in the gallery: which folder it sits in ("2027年度")
 # and whether it has been archived out of the way. This is shelving, not scene

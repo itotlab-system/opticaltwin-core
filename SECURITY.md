@@ -34,8 +34,10 @@ you pointed back here.
 lab LAN among colleagues who already share physical access to the optics room.
 
 - **`OT_PASSWORD` is a shared secret, not an authentication system.** One
-  password is shared by everyone. There are no user accounts, no per-user
-  permissions, and no audit trail — the server cannot tell who made an edit.
+  password is shared by everyone. There are no user accounts and no per-user
+  permissions. Each browser is asked for a name, which is shown beside edits
+  and to others who have the same project open, but it is **taken as typed**:
+  anyone can enter any name, so it is a courtesy, not an audit trail.
   With `OT_PASSWORD` unset the server is **open to anyone who can reach it**.
 - **There is no isolation between projects.** Any authenticated user can read,
   edit, duplicate or delete any project on the server.

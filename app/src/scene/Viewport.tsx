@@ -129,6 +129,8 @@ const Viewport = forwardRef<ViewportHandle, {
   enteredGroupId: string | null;
   isPlacing: boolean;
   placingAsset: string;
+  /** Placing a 2D-built assembly: members relative to the optic XY and board top Z. */
+  placingAssembly?: Component[];
   libraryPreviews?: Record<string, Component>;
   library: string[];
   transformMode: TransformMode;
@@ -191,7 +193,7 @@ const Viewport = forwardRef<ViewportHandle, {
   onReady?: () => void;
 }>(function Viewport({
   components, beam, board, selection, groups, enteredGroupId,
-  isPlacing, placingAsset, libraryPreviews, transformMode,
+  isPlacing, placingAsset, placingAssembly, libraryPreviews, transformMode,
   onSelect, onDrillIn, onMove, onMoveMany, onPlace, onFold,
   selectedSegmentKey = null, onSelectSegment, beamEditor,
   pins = [],
@@ -683,6 +685,14 @@ const Viewport = forwardRef<ViewportHandle, {
       return;
     }
 
+    if (placingAssembly) {
+      // The assembly lands where the cursor is; no beam snap for a whole stack.
+      setPreviewPoint(point.clone());
+      setSmartGuideX(null);
+      setSmartGuideY(null);
+      return;
+    }
+
     const guideX = nearestGuideX(point.x);
     const guideY = nearestGuideY(point.y);
     const preview = point.clone();
@@ -694,6 +704,10 @@ const Viewport = forwardRef<ViewportHandle, {
   };
 
   const handlePlace = (point: THREE.Vector3, ray: THREE.Ray) => {
+    if (placingAssembly) {
+      onPlace?.(point.clone(), false);
+      return;
+    }
     const guideX = nearestGuideX(point.x);
     const guideY = nearestGuideY(point.y);
     const placement = point.clone();
@@ -1074,7 +1088,13 @@ const Viewport = forwardRef<ViewportHandle, {
           onDelete={() => {}}
         />
       )}
-      {isPlacing && placingAsset && previewPoint && (
+      {isPlacing && placingAssembly && previewPoint && (
+        <group position={[previewPoint.x, previewPoint.y, zFloor]}>
+          {placingAssembly.map((c) => <Component3D key={c.name} c={c} selected={false} ghost
+            setRef={() => {}} onSelect={() => {}} onMove={() => {}} />)}
+        </group>
+      )}
+      {isPlacing && !placingAssembly && placingAsset && previewPoint && (
         <Component3D
           c={{
             ...(placingModel?.asset === placingAsset
