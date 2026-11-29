@@ -451,17 +451,7 @@ button.big { padding: 10px 16px; font-size: 14px; }
 }
 .card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-thumb-wait { font-size: 12px; }
-/* A saved picture and its "outdated" tag share one grid cell, so the tag sits
-   over the picture without positioning anything: a positioned picture would
-   paint over the card menu that drops down from the card above it. */
-.card-thumb-stack { display: grid; width: 100%; height: 100%; }
-.card-thumb-stack > * { grid-area: 1 / 1; }
-.card-thumb-outdated {
-  align-self: end; justify-self: end; margin: 6px;
-  padding: 1px 6px; border-radius: 4px;
-  font-size: 11px; line-height: 16px;
-  color: #fff; background: rgba(0, 0, 0, 0.55);
-}
+.card-thumb-error { color: var(--danger); padding: 0 12px; text-align: center; }
 /* One row of type colours, clipped: a signal of what is on the bench, not the
    card's main content any more — the picture is. */
 .card-foot { margin-top: 6px;
@@ -1480,3 +1470,207 @@ button.big { padding: 10px 16px; font-size: 14px; }
 .photo-turn-tag.bad { fill: #fecaca; }
 /* Saving the gallery picture is a side action: it sits apart from Cancel/Export. */
 .figure-export-thumbnail { margin-right: auto; }
+.version-label { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; opacity: 0.7; white-space: nowrap; }
+
+/* ---- 2D assembly editor (ported from the IDW demo) ---- */
+.assembly-browser { width: min(1040px, 100%); height: min(780px, 100%); min-width: 0; }
+.assembly-browser .part-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.assembly-choice { display: grid; gap: 6px; align-content: start; }
+.assembly-choice .part-tile { width: 100%; }
+.assembly-edit-choice { padding: 9px; border: 1px solid var(--accent); border-radius: 8px;
+  color: var(--text); background: var(--panel-2); cursor: pointer; }
+.assembly-edit-choice:hover { background: var(--accent); }
+.assembly-browser-hint { margin: 12px 16px 0; color: var(--muted); font-size: 12px; }
+
+/* Assembly editor: let the CAD view grow with the window and keep the actions in view. */
+.assembly-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  padding: clamp(8px, 1vw, 16px);
+  background: rgba(3, 8, 17, .78);
+}
+.assembly-editor {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #1b2431;
+  color: #f3f7ff;
+  border: 1px solid #3b4b61;
+  border-radius: 14px;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .55);
+}
+.assembly-editor-header {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #3b4b61;
+}
+.assembly-editor-header h2 { margin: 3px 0 0; font-size: 21px; }
+.assembly-editor-kicker { font-size: 12px; color: #91baff; }
+.assembly-editor-body {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-columns: clamp(195px, 17vw, 260px) minmax(0, 1fr) clamp(205px, 18vw, 280px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.assembly-editor-body > section { min-width: 0; min-height: 0; padding: 16px; }
+.assembly-editor-parts, .assembly-editor-view { border-right: 1px solid #3b4b61; }
+.assembly-editor-parts, .assembly-editor-controls { overflow: auto; }
+.assembly-editor h3 { font-size: 14px; margin: 5px 0 13px; }
+.assembly-editor-parts { display: flex; flex-direction: column; gap: 8px; }
+.assembly-editor-parts h3:not(:first-child) { margin-top: 10px; }
+.assembly-editor-parts > button, .assembly-editor-support-actions button,
+.assembly-editor-nudge button,
+.assembly-editor-views button { border: 1px solid #44546a; background: #283447; color: #f3f7ff;
+  border-radius: 8px; padding: 9px 11px; cursor: pointer; }
+.assembly-editor-parts > button { text-align: left; }
+.assembly-editor-parts > button.selected, .assembly-editor-views button.selected,
+.assembly-editor-support-actions button[aria-pressed="true"] {
+  border-color: #82b4ff;
+  background: #245198;
+}
+.assembly-editor-support {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid #3b4b61;
+  border-radius: 8px;
+}
+.assembly-editor-support-type { color: #cbd7e8; font-size: 12px; }
+.assembly-editor-support-actions { display: flex; gap: 6px; }
+.assembly-editor-support-actions button { min-width: 0; padding: 7px 8px; }
+.assembly-editor-support-actions button[aria-pressed] { flex: 1; overflow-wrap: anywhere; text-align: left; }
+.assembly-editor-support-actions .assembly-editor-support-add {
+  flex: 0 0 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: #6ea8fe;
+  background: #245198;
+  font-size: 20px;
+  line-height: 1;
+}
+.assembly-editor-support-add:hover { background: #3164ad; }
+.assembly-editor-support-actions select { flex: 1; }
+.assembly-editor-support-name { align-self: center; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.assembly-editor label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #cbd7e8; }
+.assembly-editor select, .assembly-editor input { width: 100%; min-width: 0; padding: 8px;
+  color: #f3f7ff; border: 1px solid #52627a; border-radius: 7px; background: #222d3d; }
+.assembly-editor p { color: #aabbd1; font-size: 12px; line-height: 1.5; }
+.assembly-editor-view { display: flex; flex-direction: column; overflow: auto; }
+.assembly-editor-view-toolbar { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.assembly-editor-views { display: flex; flex-wrap: wrap; gap: 5px; }
+.assembly-editor-views button {
+  display: grid;
+  grid-template-columns: 22px auto;
+  column-gap: 6px;
+  align-items: center;
+  text-align: left;
+  min-height: 40px;
+  padding: 6px 9px;
+}
+.assembly-editor-view-name { font-weight: 600; }
+.assembly-editor-view-diagram { width: 22px; height: 22px; color: #b8d5ff; }
+.assembly-editor-detail-status {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #cbd7e8;
+  font-size: 12px;
+}
+.assembly-editor-history { display: flex; flex-wrap: wrap; gap: 6px; }
+.assembly-editor-history button, .assembly-editor-detail-status button {
+  border: 1px solid #44546a; background: #283447; color: #f3f7ff;
+  border-radius: 7px; padding: 5px 9px; cursor: pointer; font-size: 11px; }
+.assembly-editor-canvas { position: relative; flex: 1 1 0; min-height: 160px; overflow: hidden; border-radius: 9px;
+  border: 1px solid #35455a; background-color: #121d2a;
+  background-image: linear-gradient(#233145 1px, transparent 1px), linear-gradient(90deg, #233145 1px, transparent 1px);
+  background-size: 25px 25px; }
+.assembly-editor-canvas canvas { cursor: grab; touch-action: none; }
+.assembly-editor-canvas.pan-mode canvas { cursor: grab; }
+.assembly-editor-canvas.panning canvas { cursor: grabbing; }
+.assembly-editor-axis { position: absolute; left: 12px; bottom: 10px; color: #b9c9dc; font-size: 11px;
+  pointer-events: none; }
+.assembly-editor-zoom { position: absolute; top: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center;
+  max-width: calc(100% - 20px); gap: 4px; padding: 4px; border: 1px solid #44546a; border-radius: 8px;
+  background: #1b2738e8; color: #f3f7ff; font-size: 12px; }
+.assembly-editor-zoom button { min-width: 29px; padding: 5px 7px; border: 1px solid #52627a;
+  border-radius: 5px; background: #283447; color: inherit; cursor: pointer; }
+.assembly-editor-zoom button[aria-pressed="true"] { border-color: #63a0ff; background: #245198; }
+.assembly-editor-zoom span { min-width: 38px; text-align: center; }
+.assembly-editor-view-hint { flex: 0 0 auto; margin: 8px 0 0; }
+.assembly-editor-controls { display: flex; flex-direction: column; gap: 13px; }
+.assembly-editor-controls h3 { margin: 2px 0 0; overflow-wrap: anywhere; }
+.assembly-editor-precision { border: 1px solid #44546a; border-radius: 8px; }
+.assembly-editor-precision summary { padding: 9px 10px; cursor: pointer; color: #dce8f8; font-size: 13px; }
+.assembly-editor-precision-fields { display: grid; gap: 10px; padding: 0 10px 10px; }
+.assembly-editor-precision-fields p { margin: 0; }
+.assembly-editor-nudge { display: flex; flex-direction: column; gap: 8px; }
+.assembly-editor-nudge > div { display: grid; grid-template-columns: 1fr 38px 38px; gap: 5px; align-items: center; font-size: 12px; }
+.assembly-editor-nudge button { padding: 5px; }
+.assembly-editor-coordinates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.assembly-editor-coordinates input { padding-inline: 4px; }
+.assembly-editor-reset { width: 100%; padding: 7px; border: 1px solid #63a0ff;
+  border-radius: 7px; color: #f3f7ff; background: #28426b; cursor: pointer; }
+.assembly-editor button:disabled { cursor: not-allowed; opacity: .45; }
+.assembly-editor :is(button, input, select, summary):focus-visible { outline: 2px solid #a4cbff; outline-offset: 2px; }
+.assembly-editor-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid #3b4b61;
+}
+.assembly-editor-confirm { min-height: 38px; padding: 8px 14px; border: 0; border-radius: 8px;
+  color: #fff; background: #286bd7; font-weight: 700; cursor: pointer; }
+.assembly-editor-single { min-height: 38px; padding: 8px 14px; border: 1px solid #52627a; border-radius: 8px;
+  color: #cbd7e8; background: transparent; cursor: pointer; }
+.part-assembly-tag { display: inline-block; align-self: flex-start; padding: 2px 6px;
+  border-radius: 5px; color: #d8e9ff; background: #245198; font-size: 10px; }
+@media (max-width: 850px), (max-height: 520px) {
+  .assembly-editor-body { grid-template-rows: auto; overflow: auto; }
+  .assembly-editor-parts, .assembly-editor-view, .assembly-editor-controls { overflow: visible; }
+  .assembly-editor-canvas { flex: 0 0 auto; height: clamp(270px, 62dvh, 610px); }
+}
+@media (max-width: 850px) {
+  .assembly-editor-body { grid-template-columns: minmax(175px, .58fr) minmax(0, 1.42fr); }
+  .assembly-editor-controls { grid-column: 1 / -1; border-top: 1px solid #3b4b61; }
+  .assembly-editor-view { border-right: 0; }
+}
+@media (max-width: 600px) {
+  .assembly-editor-header { padding: 10px 12px; }
+  .assembly-editor-header h2 { font-size: 18px; }
+  .assembly-editor-body { display: flex; flex-direction: column; }
+  .assembly-editor-body > section { flex: 0 0 auto; padding: 12px; }
+  .assembly-editor-view { order: -1; }
+  .assembly-editor-parts, .assembly-editor-view { border-right: 0; border-bottom: 1px solid #3b4b61; }
+  .assembly-editor-controls { border-top: 0; }
+  .assembly-editor-canvas { height: clamp(230px, 52dvh, 450px); }
+  .assembly-editor-actions { padding: 8px 12px; }
+}
+.outliner-add .build-assembly-btn { width: 100%; margin-top: 6px; }
+.assembly-editor-check { flex-direction: row !important; align-items: center; gap: 7px !important; }
+.assembly-editor-check input { width: auto; }
+.assembly-editor-note { margin: 0; }
+
+/* Someone else has this bench open, or changed it: top-centre of the viewport. */
+.presence-banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: 10px; padding: 7px 12px; max-width: min(640px, 90%);
+  background: rgba(15, 17, 21, 0.88); color: #fff; border: 1px solid #60a5fa; border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); font-size: 13px; }
+.presence-banner button { flex: 0 0 auto; padding: 4px 10px; border: 1px solid #60a5fa; border-radius: 5px;
+  background: #245198; color: #fff; cursor: pointer; }

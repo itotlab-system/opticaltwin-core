@@ -58,6 +58,36 @@ def _keep_library_layers_loaded(setup_path):
             model.Reload()
         _LIBRARY_LAYERS[path] = (mtime, model)
 
+def _file_stamp(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+def _scene_stamp(setup_path):
+    """Identity of everything a composed bench is read from, as stat data.
+
+    The layer itself plus every file it references (each part's model.usda,
+    the board). A response cached against this goes stale exactly when one of
+    those files is rewritten -- an edit, an undo, a git pull, a re-imported
+    STEP -- and costs ~50 stat calls to check, against the ~80 ms (gallery)
+    to ~1 s (bench) of composing the stage it stands in for. A layer USD cannot
+    parse has no dependencies to list; its own stamp still changes when fixed.
+    """
+    deps = ()
+    try:
+        layer = Sdf.Layer.FindOrOpen(setup_path)
+    except Exception:
+        layer = None
+    if layer is not None:
+        base = os.path.dirname(os.path.abspath(setup_path))
+        deps = tuple(
+            (asset, _file_stamp(os.path.join(base, asset)))
+            for asset in sorted(layer.GetCompositionAssetDependencies())
+        )
+    return (_file_stamp(setup_path), deps)
+
 def _component_prims(stage, include_fixed=False):
     """Top-level placed components = prims that carry an optics:type."""
     out = []

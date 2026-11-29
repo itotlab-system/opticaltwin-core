@@ -29,7 +29,7 @@ const ZERO: TransformDelta = {
  */
 export default function GroupInspector({
   group, selection, components, onNudge, onCreateGroup, onUngroup, onRename, onDelete,
-  onDuplicate,
+  onDuplicate, onEditAssembly,
 }: {
   group: ComponentGroup | null;
   selection: string[];
@@ -40,6 +40,8 @@ export default function GroupInspector({
   onRename: (id: string, name: string) => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  /** Set when the group is a placed 2D assembly: reopen it in the editor. */
+  onEditAssembly?: () => void;
 }) {
   const { t } = useSettings();
   const [name, setName] = useState(group?.name ?? "");
@@ -78,6 +80,14 @@ export default function GroupInspector({
         )}
         <div className="ty">{t("group_members_n", { n: selection.length })}</div>
       </div>
+
+      {onEditAssembly && (
+        <div className="row-actions">
+          <button type="button" className="primary" onClick={onEditAssembly}>
+            {t("assembly_edit_existing")}
+          </button>
+        </div>
+      )}
 
       <div className="section-title">{t("group_nudge")}</div>
       <div className="fieldgrid">

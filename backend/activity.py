@@ -12,6 +12,7 @@ import urllib.parse
 from flask import request
 
 from backend import config
+from backend import presence
 from backend import scene
 
 # --- Who edited: the activity sidecar ---------------------------------------
@@ -26,9 +27,13 @@ from backend import scene
 #
 # `days` is a day-by-name tally, not a log of every drag: enough to count how
 # many people edit each month (the adoption goal) and small enough to read in a
-# git diff. `last` is who made the most recent edit, for the gallery card's
-# "山田 · 1 分前に編集"; `at` is the layer's mtime right after that edit, so
-# the card can tell whether the layer has changed since (see _last_editor).
+# git diff. `last` is the most recent edit made through the app, for the
+# gallery card's "山田 · 1 分前に編集": `at` is the layer's mtime right after
+# it, and `name` is "" when the edit was anonymous. The card reads its time
+# from here, never from the layer's mtime, because the layer is also rewritten
+# by things that are not edits -- the autosave's git pull, a data migration
+# merged into main, a hand fix on the server -- and the mtime made every card
+# say "edited 1 day ago" after each of those (see _last_edit).
 #
 # Like project.json it lives in the project folder, so rename carries it and the
 # autosave commits it -- but a duplicate starts without one, because nobody has
@@ -39,11 +44,6 @@ EDITOR_HEADER = "X-OT-Editor"
 ACTIVITY_FILE = "activity.json"
 
 EDITOR_MAX_LEN = 40
-
-# How far the recorded edit time may sit from the layer's mtime and still be
-# the same edit. Both are read from the same file on the same disk, so they
-# normally agree exactly; the slack only absorbs coarse filesystem timestamps.
-LAST_EDIT_SLACK_S = 2.0
 
 _ACTIVITY_LOCK = threading.Lock()
 
@@ -73,15 +73,15 @@ def _read_activity(name):
     return loaded if isinstance(loaded, dict) else {}
 
 def _record_activity(name):
-    """Count one edit of `name` for its editor, and remember them as the last.
+    """Remember this as the last edit, and count it for its editor.
 
-    Anonymous edits are not recorded -- they come from the legacy editor or a
-    client too old to ask. They still change the layer, which is exactly what
-    makes a stale `last` stop matching it.
+    An anonymous edit -- from the legacy editor or a client too old to ask --
+    still becomes `last`, with no name: the edit is real, so the card's time
+    must move, but crediting it to whoever edited before would be wrong. Only
+    named edits enter the tally, which counts people.
     """
     editor = _clean_editor(request.headers.get(EDITOR_HEADER, ""))
-    if not editor:
-        return
+    presence.note_edit(name, editor)
     day = datetime.date.today().isoformat()
     try:
         at = os.path.getmtime(scene.project_setup(name))
@@ -92,10 +92,11 @@ def _record_activity(name):
         days = activity.get("days")
         if not isinstance(days, dict):
             days = activity["days"] = {}
-        counts = days.get(day)
-        if not isinstance(counts, dict):
-            counts = days[day] = {}
-        counts[editor] = int(counts.get(editor, 0) or 0) + 1
+        if editor:
+            counts = days.get(day)
+            if not isinstance(counts, dict):
+                counts = days[day] = {}
+            counts[editor] = int(counts.get(editor, 0) or 0) + 1
         activity["last"] = {"name": editor, "at": at}
         path = _activity_path(name)
         tmp = f"{path}.tmp"
@@ -109,21 +110,17 @@ def _record_activity(name):
             # Losing a tally must never fail the edit it was counting.
             pass
 
-def _last_editor(name, modified):
-    """Who made the layer what it is now, or "" when that is not known.
+def _last_edit(name):
+    """(editor, time) of the last edit made through the app, or ("", 0.0).
 
-    Only a name whose recorded edit time matches the layer's mtime is returned.
-    The layer also changes without passing through a named edit -- the
-    autosave's git pull bringing in another copy's work, a hand edit, the
-    legacy editor -- and the card must then show the time alone rather than
-    credit the change to whoever edited before it. No name beats a wrong one.
+    The time is the layer's mtime right after that edit; editor is "" when it
+    was anonymous or never recorded. Never raises: a missing or malformed
+    sidecar is simply a project nobody has edited yet.
     """
     last = _read_activity(name).get("last")
     if not isinstance(last, dict):
-        return ""
+        return "", 0.0
     editor, at = last.get("name"), last.get("at")
-    if not isinstance(editor, str) or not isinstance(at, (int, float)):
-        return ""
-    if abs(float(at) - float(modified)) > LAST_EDIT_SLACK_S:
-        return ""
-    return editor
+    if not isinstance(at, (int, float)) or isinstance(at, bool) or at <= 0:
+        return "", 0.0
+    return (editor if isinstance(editor, str) else ""), float(at)

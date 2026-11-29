@@ -1,4 +1,6 @@
 import type {
+  AssemblyCatalog,
+  FreeAssemblyDraft,
   Component,
   ComponentGroup,
   ComponentUpdate,
@@ -10,10 +12,11 @@ import type {
   NewProjectStart,
   PhotoBuildPart,
   PhotoLabels,
+  PresenceState,
   ProjectSummary,
   Template,
 } from "./types";
-import { editorHeaders } from "./editorName";
+import { CLIENT_ID, editorHeaders } from "./editorName";
 
 // In dev these go through the Vite proxy to the Python backend (:8000).
 const j = (r: Response) => {
@@ -62,6 +65,15 @@ export const api = {
   // One catalogue part's geometry, fetched when the part browser draws its
   // tile or the placement ghost needs it. One part at a time: the project
   // payload carries only each part's metadata, never its mesh.
+  // 2D assembly editor: the recipes, then place one or rebuild a placed one.
+  listAssemblies: (): Promise<AssemblyCatalog> => fetch("/api/assemblies").then(j),
+  addAssembly: (p: string, draft: FreeAssemblyDraft, x: number, y: number):
+    Promise<MovePayload & { names: string[]; groups: ComponentGroup[] }> =>
+    post(`/api/projects/${p}/assemblies`, { ...draft, x, y }),
+  updateAssembly: (p: string, groupId: string, draft: FreeAssemblyDraft):
+    Promise<ProjectData & { names: string[] }> =>
+    post(`/api/projects/${p}/assemblies/update`, { ...draft, groupId }),
+
   libraryPreview: (asset: string): Promise<{ component: Component }> =>
     fetch(`/api/library/preview/${encodeURI(asset)}`).then(j),
 
@@ -215,6 +227,18 @@ export const api = {
   redo: (p: string): Promise<ProjectData & { stepped: boolean }> =>
     post(`/api/projects/${p}/redo`),
 
+
+  // Who else has this project open (backend/presence.py). Sent every few
+  // seconds while the bench is visible; the reply drives the presence banner.
+  presence: (p: string): Promise<PresenceState> =>
+    post(`/api/projects/${p}/presence`, { clientId: CLIENT_ID }),
+
+  // Closing the tab: a beacon, because a fetch started in pagehide is cancelled.
+  leavePresence: (p: string) => {
+    const body = new Blob([JSON.stringify({ clientId: CLIENT_ID })],
+      { type: "application/json" });
+    navigator.sendBeacon(`/api/projects/${p}/presence/leave`, body);
+  },
 
   // cache-busted model URL for the viewport
   modelUrl: (p: string, version: number) => `/model/${p}.glb?v=${version}`,

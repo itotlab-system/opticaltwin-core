@@ -8,6 +8,8 @@ const PLACEMENT_ATTR_KEYS = [
   "pairedHolder",
   "holderZOffset_mm",
   "laserOn",
+  "assemblyKey",
+  "assemblySource",
 ] as const;
 
 /**

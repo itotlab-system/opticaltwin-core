@@ -1,3 +1,4 @@
+import gzip
 import os
 import threading
 from collections import OrderedDict
@@ -13,6 +14,7 @@ from backend import config
 from backend import catalog
 from backend import components
 from backend import library
+from backend import scene
 from backend.beam import (
     _apply_beam_shape,
     _beam_path,
@@ -45,7 +47,7 @@ _ASSET_CACHE_LOCK = threading.Lock()
 
 PLACEMENT_ATTR_KEYS = (
     "pairedPost", "pairedHolder", "holderZOffset_mm",
-    "laserOn",
+    "laserOn", "assemblyKey", "assemblySource",
 )
 
 def _asset_cache_get(key):
@@ -248,3 +250,68 @@ def _move_payload(name, stage) -> MovePayload:
         ),
         **_history_state(name),
     )
+
+
+# setup path -> (key, gzipped JSON). The full payload of a 50-part CAD
+# bench is ~1 s of composing and 52 MB of JSON (13 MB gzipped), rebuilt for
+# every visitor although it only changes when someone edits. Held gzipped:
+# that is how nearly every browser takes it, and it is a quarter of the memory.
+# Bounded so a long-running server cannot grow without limit across benches.
+_BENCH_CACHE = OrderedDict()
+_BENCH_CACHE_MAX = 12
+_BENCH_CACHE_LOCK = threading.Lock()
+_BENCH_LOCKS = {}
+
+
+def _bench_lock(setup):
+    """One lock per bench, so simultaneous opens build it once, in turn.
+
+    It also keeps them from racing each other through project_setup(), which
+    may rewrite the layer: two first opens of a bench at the same moment made
+    one of them fail inside USD composition with a 500.
+    """
+    with _BENCH_CACHE_LOCK:
+        return _BENCH_LOCKS.setdefault(setup, threading.Lock())
+
+
+def _bench_key(name, setup):
+    """Everything the payload is built from. Any change -> a rebuild.
+
+    The layer and every file it references (scene._scene_stamp), the
+    catalogue it lists, and the undo state, which lives in memory and changes
+    without any file doing so (a restart, a trimmed history).
+    """
+    state = _history_state(name)
+    return (
+        scene._scene_stamp(setup),
+        library._library_preview_key(),
+        tuple(ol.cad_library_assets(config.LIB_DIR)),
+        state["canUndo"], state["canRedo"],
+    )
+
+
+def _cached_project_body(name, setup_of, dumps):
+    """The bench's full payload as gzipped JSON, built at most once per change.
+
+    `setup_of(name)` resolves (and normalizes) the layer; it runs under the
+    bench's lock because it can write. `dumps` turns the payload into the
+    same JSON text a jsonify() response would carry.
+    """
+    lock = _bench_lock(os.path.join(config.PROJECTS_DIR, name))
+    with lock:
+        setup = setup_of(name)
+        catalog._sync_cad_catalog()
+        key = _bench_key(name, setup)
+        with _BENCH_CACHE_LOCK:
+            cached = _BENCH_CACHE.get(setup)
+            if cached and cached[0] == key:
+                _BENCH_CACHE.move_to_end(setup)
+                return cached[1]
+        stage = Usd.Stage.Open(setup)
+        body = gzip.compress(dumps(_project_payload(name, stage)).encode(), compresslevel=1)
+        with _BENCH_CACHE_LOCK:
+            _BENCH_CACHE[setup] = (key, body)
+            _BENCH_CACHE.move_to_end(setup)
+            while len(_BENCH_CACHE) > _BENCH_CACHE_MAX:
+                _BENCH_CACHE.popitem(last=False)
+        return body

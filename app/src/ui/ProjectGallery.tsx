@@ -6,6 +6,7 @@ import { cachedBenchThumb, pruneBenchThumbs, useBenchThumbnails } from "./benchT
 import { boardLabel, editedLabel } from "./relativeTime";
 import CardMenu from "./CardMenu";
 import FolderPicker from "./FolderPicker";
+import VersionLabel from "./VersionLabel";
 
 // Which folder tab was open last. The gallery unmounts whenever a project is
 // opened, so without this every trip back to the list lands on "All" — and a
@@ -238,18 +239,16 @@ export default function ProjectGallery({
         }}
       >
         <div className="card-thumb">
-          {p.thumbnail ? (
-            <div className="card-thumb-stack">
-              <img
-                src={api.thumbnailUrl(p.name, p.thumbnail.v)}
-                alt="" draggable={false} data-testid="card-thumbnail"
-              />
-              {!p.thumbnail.current && (
-                <span className="card-thumb-outdated" title={t("thumb_outdated_hint")}>
-                  {t("thumb_outdated")}
-                </span>
-              )}
-            </div>
+          {p.error ? (
+            <span className="card-thumb-wait card-thumb-error" title={p.error}
+              data-testid="card-error">
+              {t("bench_unreadable")}
+            </span>
+          ) : p.thumbnail ? (
+            <img
+              src={api.thumbnailUrl(p.name, p.thumbnail.v)}
+              alt="" draggable={false} data-testid="card-thumbnail"
+            />
           ) : cachedBenchThumb(p) ? (
             <img src={cachedBenchThumb(p)} alt="" draggable={false} />
           ) : (
@@ -330,7 +329,7 @@ export default function ProjectGallery({
                     {" · "}
                   </>
                 )}
-                {editedLabel(p.modified, t, lang)}
+                {editedLabel(p.lastEditedAt, t, lang)}
               </span>
               <span className="card-board">
                 {boardLabel(p.boardSizeX, p.boardSizeY)}
@@ -349,6 +348,7 @@ export default function ProjectGallery({
           <h1>{t("gallery_title")}</h1>
           <p>{t("gallery_subtitle")}</p>
         </div>
+        <VersionLabel />
       </div>
 
       {showNew && (

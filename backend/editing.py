@@ -1,11 +1,12 @@
 """Editing a bench: moving, adding, duplicating and deleting components, and
 changing the board."""
 
+import gzip
 import os
 import re
 import math
 
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, abort, current_app, jsonify, request
 from pxr import Usd, Sdf
 
 from opticaltwin import optics_lib as ol
@@ -13,6 +14,7 @@ from opticaltwin import usd_utility as uu
 from opticaltwin import generic_parts
 
 from backend import config
+from backend import payload
 from backend import scene
 from backend.beam_edit import _snap_onto_beam
 from backend.board import _set_board_extents
@@ -45,8 +47,25 @@ bp = Blueprint("editing", __name__)
 
 @bp.get("/api/projects/<name>")
 def get_project(name):
-    stage = Usd.Stage.Open(scene.project_setup(name)) #name="project名"で、このprojectからsetup.usdaをusda形式でstageに読み込む
-    return jsonify(_project_payload(name, stage))
+    """The whole bench, served from payload._cached_project_body.
+
+    Built once per change and held gzipped (see there). The editing routes
+    below still build their own payload from the stage they just changed.
+    """
+    if not SAFE.match(name):
+        abort(400, "bad project name")
+    body = payload._cached_project_body(
+        name,
+        lambda n: scene.project_setup(n),
+        lambda data: current_app.json.dumps(data) + "\n",
+    )
+    if "gzip" not in request.headers.get("Accept-Encoding", ""):
+        response = current_app.response_class(gzip.decompress(body), mimetype="application/json")
+    else:
+        response = current_app.response_class(body, mimetype="application/json")
+        response.headers["Content-Encoding"] = "gzip"
+    response.vary.add("Accept-Encoding")
+    return response
 
 @bp.post("/api/projects/<name>/board/model")
 @records_history

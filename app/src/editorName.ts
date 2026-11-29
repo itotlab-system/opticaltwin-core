@@ -19,5 +19,12 @@ export function writeEditorName(name: string) {
 
 export function editorHeaders(): Record<string, string> {
   const name = readEditorName();
-  return name ? { "X-OT-Editor": encodeURIComponent(name) } : {};
+  const client = { "X-OT-Client": CLIENT_ID };
+  return name ? { ...client, "X-OT-Editor": encodeURIComponent(name) } : client;
 }
+
+// One id per open tab, sent with every request as X-OT-Client, so the server
+// can tell someone else's edit from this tab's own (backend/presence.py).
+// Not crypto.randomUUID(): that needs a secure context, and the lab server is
+// plain http on the LAN.
+export const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);

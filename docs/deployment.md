@@ -16,8 +16,9 @@ deployment, otherwise sessions are invalidated on every restart. The server
 speaks plain HTTP. Put it behind a reverse proxy with TLS if it is reachable
 beyond a LAN.
 
-`OT_PASSWORD` is one shared secret, not a user system: there are no accounts, no
-per-project permissions and no audit trail. Read [SECURITY.md](../SECURITY.md)
+`OT_PASSWORD` is one shared secret, not a user system: there are no accounts and
+no per-project permissions. The name each browser gives is shown beside edits
+but is taken as typed, so it is not an audit trail. Read [SECURITY.md](../SECURITY.md)
 before deploying anywhere. **Do not expose this to the public internet.**
 
 ## Serving the built app

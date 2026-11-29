@@ -1,5 +1,7 @@
 /**
- * "Last edited" for the gallery cards, from the setup layer's mtime.
+ * "Last edited" for the gallery cards, from the last edit recorded in the app
+ * (`ProjectSummary.lastEditedAt`) — not the layer's mtime, which also moves
+ * when nobody edits.
  *
  * Coarse on purpose: what a lab member wants from a card is whether a setup was
  * touched today or has sat untouched since term started, not a timestamp. Past a

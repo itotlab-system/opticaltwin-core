@@ -77,6 +77,7 @@ export default function Pin3D({
         transform
         sprite
         distanceFactor={80}
+        zIndexRange={[20, 10]}
     >
         <div className={`pin-label${selected ? " selected" : ""}`}>
           <div className="pin-label-title">{pin.label || "New pin"}</div>

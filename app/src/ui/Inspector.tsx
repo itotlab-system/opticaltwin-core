@@ -29,7 +29,7 @@ const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 export default function Inspector({
   component, prev, onEdit, onDelete, onDuplicate, beamPath, onPinBeamNode, footer,
   selection, group, components, onNudge, onCreateGroup, onUngroup, onRenameGroup,
-  board, boardModels, onChangeBoardModel, modelOptions, onChangeModel,
+  board, boardModels, onChangeBoardModel, modelOptions, onChangeModel, onEditAssembly,
 }: {
   component: Component | null;
   prev: Component | null;
@@ -52,6 +52,7 @@ export default function Inspector({
   /** Assets the selected part may be swapped to — empty unless holder/post. */
   modelOptions: string[];
   onChangeModel: (asset: string) => void;
+  onEditAssembly?: () => void;
 }) {
   const { t } = useSettings();
 
@@ -69,6 +70,7 @@ export default function Inspector({
           onRename={onRenameGroup}
           onDelete={onDelete}
           onDuplicate={onDuplicate}
+          onEditAssembly={onEditAssembly}
         />
         {footer}
       </div>

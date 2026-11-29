@@ -25,7 +25,7 @@ function rodModelNumber(asset: string): number {
 
 export default function Outliner({
   components, groups, beam, selection, enteredGroupId, onSelect, onDrillIn,
-  library, asset, onAssetChange, onAdd, onBrowse, isPlacing,
+  library, asset, onAssetChange, onAdd, onBrowse, onBuildAssembly, isPlacing,
 }: {
   components: Component[];
   groups: ComponentGroup[];
@@ -42,6 +42,8 @@ export default function Outliner({
   onAdd: () => void;
   /** Opens the visual catalogue — the way to find a part you can't name. */
   onBrowse: () => void;
+  /** Opens the 2D assembly editor's recipe picker. */
+  onBuildAssembly?: () => void;
   isPlacing: boolean;
 }) {
   const { t } = useSettings();
@@ -324,6 +326,16 @@ export default function Outliner({
           >
             ▦ {t("browse_parts")}
           </button>
+          {onBuildAssembly && (
+            <button
+              type="button"
+              className="browse-parts-btn build-assembly-btn"
+              onClick={onBuildAssembly}
+              title={t("assembly_build_title")}
+            >
+              {t("assembly_build")}
+            </button>
+          )}
           {libraryGroups.size > 1 && (
             <select
               className="component-group-select"
