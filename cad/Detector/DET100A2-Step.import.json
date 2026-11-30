@@ -1,0 +1,16 @@
+{
+  "note": "Origin on the SM1 input aperture rather than the middle of the housing, so the beam stops where the light enters.",
+  "forward_axis": "+Z",
+  "origin": [
+    0,
+    0,
+    -22.15
+  ],
+  "roll_deg": 90,
+  "attrs": {
+    "sensorWidth_mm": 11.3,
+    "sensorHeight_mm": 11.3,
+    "apertureDiameter_mm": 26.3,
+    "beamBehavior": "block"
+  }
+}

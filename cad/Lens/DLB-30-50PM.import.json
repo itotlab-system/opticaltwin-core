@@ -1,0 +1,12 @@
+{
+  "note": "AUTO reads the widest axis as the optical one, which for a 30 mm biconvex disc is its diameter, not its thickness.",
+  "forward_axis": "+Y",
+  "origin": [
+    0,
+    -7.15,
+    0
+  ],
+  "attrs": {
+    "focalLength_mm": 50
+  }
+}

@@ -19,3 +19,7 @@ APP_DIST = os.path.join(ROOT_DIR, "app", "dist")    # built React client
 # Shared-password login. Unset means the server is open to anyone who can
 # reach it -- fine on a laptop, not on a reachable server (see SECURITY.md).
 AUTH_PASSWORD = os.environ.get("OT_PASSWORD", "")
+
+# Admin password for the CAD import (backend/cad_import.py). Unset means the
+# feature is off: its routes answer 404 and the client shows no import button.
+ADMIN_PASSWORD = os.environ.get("OT_ADMIN_PASSWORD", "")

@@ -1,0 +1,10 @@
+{
+  "note": "Stage/rail/carrier whose STEP carries no face colors: black anodized on the bench, matte (not the mount default chrome).",
+  "metalness": 0,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "ignore_step_colors": true
+}

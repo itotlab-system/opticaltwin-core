@@ -4,6 +4,8 @@
 export const EMITTER_TYPES = new Set(["laser", "led"]);
 
 export interface ComponentMesh {
+  /** The USD prim name; what a recipe's mesh_colors / mesh_opacity address. */
+  name?: string;
   points: [number, number, number][];
   indices: number[];
   color: [number, number, number];
@@ -51,6 +53,8 @@ export interface Component {
   // Catalogue previews only: URL of the real photograph a lab member dropped
   // into the part's components/ folder. Absent = show the rendered CAD instead.
   photo?: string;
+  /** Catalogue entries: which conversion of the model this is (its mtime). */
+  modelStamp?: number;
   meshes?: ComponentMesh[];
   primitives?: ComponentPrimitive[];
   physics?: {

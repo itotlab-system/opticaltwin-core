@@ -16,6 +16,13 @@ deployment, otherwise sessions are invalidated on every restart. The server
 speaks plain HTTP. Put it behind a reverse proxy with TLS if it is reachable
 beyond a LAN.
 
+Set `OT_ADMIN_PASSWORD` as well, to a different secret, to turn on the admin
+CAD import ([Manufacturer CAD models](cad-models.md#or-from-the-browser-admin)).
+Unset, the feature does not exist: its routes answer 404 and no button is
+shown. Each browser is asked for it once; an import runs the converter in a
+separate process with a time limit, and writes into `cad/` and `components/`
+on the server.
+
 `OT_PASSWORD` is one shared secret, not a user system: there are no accounts and
 no per-project permissions. The name each browser gives is shown beside edits
 but is taken as typed, so it is not an audit trail. Read [SECURITY.md](../SECURITY.md)

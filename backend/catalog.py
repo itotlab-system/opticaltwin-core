@@ -1,8 +1,13 @@
-"""Keeping CAD-derived catalogue assets in step with the STEP files in cad/."""
+"""Keeping CAD-derived catalogue assets in step with the STEP files in cad/.
+
+How each STEP is converted (axis, origin, colors, optics attributes) comes from
+the recipe files beside it -- see opticaltwin/cad_recipes.py.
+"""
 
 import os
 import threading
 
+from opticaltwin import cad_recipes
 from opticaltwin import optics_lib as ol
 from opticaltwin import usd_utility as uu
 
@@ -39,27 +44,6 @@ def _report_failed_conversion(step_path, exc):
         "  again, or move it out of cad/ (see docs/cad-models.md). Other parts and\n"
         "  projects are not affected."
     )
-
-# cad/Mount parts whose STEP has no face colors but which are black on the
-# bench (lower-case file stems).
-UNCOLORED_BLACK_MOUNTS = frozenset({
-    "xyt1_m-step",   # Thorlabs XY translation stage
-    "rla300_m-step",  # Thorlabs dovetail rail
-    "rc1-step",       # Thorlabs rail carrier
-    "obt-300sh",      # Sigma Koki low-profile rail
-    "obt-300sh-lms",  # ... with mm scale
-    "obt-500sh",
-    "obt-500sh-lms",
-    "caa-40ls",       # Sigma Koki rail carrier
-})
-
-
-# cad/Cage plates whose bore is the STEP's Z axis -> beam aperture radius (mm),
-# measured off the CAD.
-Z_BORE_CAGE_PLATES = {
-    "crm1t_m-step": 12.7,  # rotation mount, SM1 bore
-    "cp32_m-step": 11.0,   # SM1-threaded cage plate, narrowest lip r = 11
-}
 
 
 def _sync_cad_catalog_group(
@@ -106,188 +90,14 @@ def _sync_cad_catalog_group(
             return
 
         for step_path, stem in stale_steps:
-            source_axis = source_forward_axis
-            extra_arguments = []
-            if group_name == "Breadboard":
-                extra_arguments = [
-                    "--source-roll-deg", "90",
-                    "--color", "0.72", "0.74", "0.78",
-                    "--ignore-step-colors",
-                    "--metalness", "1",
-                    "--roughness", "1",
-                ]
-            elif group_name == "Cage" and stem.lower() == "lcp6x-step":
-                source_axis = "+Z"
-                extra_arguments = [
-                    "--source-origin", "0", "0", "3",
-                ]
-            elif (
-                group_name == "Polarizer"
-                and stem.lower() == "lpvise100-a-step"
-            ):
-                source_axis = "+Z"
-                extra_arguments = [
-                    "--source-origin",
-                    "1.5325228571327916",
-                    "0.8399980422382267",
-                    "-2.229373699137465",
-                ]
-            elif group_name == "Lens" and stem.lower() == "dlb-30-50pm":
-                # AUTO reads the widest axis as the optical one, which for a
-                # 30 mm biconvex disc is its diameter, not its thickness.
-                source_axis = "+Y"
-                extra_arguments = [
-                    "--source-origin", "0", "-7.15", "0",
-                    "--attr", "focalLength_mm=50",
-                ]
-            elif group_name == "Lens" and stem.lower() == "mvl7000-step":
-                # An objective, not a bare element: its barrel is black rather
-                # than glass.
-                extra_arguments = [
-                    "--source-origin", "-33.36", "0", "0",
-                    "--attr", "barrelDiameter_mm=61.849",
-                    "--attr", "sizeX_mm=173.044",
-                    "--attr", "sizeY_mm=68.461",
-                    "--attr", "sizeZ_mm=61.849",
-                    "--attr", "centerX_mm=0.003",
-                    "--attr", "centerY_mm=3.306",
-                    "--attr", "centerZ_mm=0",
-                    "--attr", "mount=C",
-                ]
-                source_axis = "+X"
-            elif group_name == "Lens" and stem.lower() == "mvl12m23-step":
-                # Same family as MVL7000: a C-mount objective with a black
-                # barrel rather than a glass disc. The STEP
-                # already sits on its optical axis with the C-mount thread at
-                # +X, which is the end that faces the sensor/DMD.
-                source_axis = "+X"
-                extra_arguments = [
-                    # The STEP carries no face colors, so it would fall back to
-                    # the glass-blue default on what is an anodized black
-                    # barrel. 0.051269 is the black the cage plates, post
-                    # holders and iris already read out of their own STEP
-                    # files; no metalness/roughness, so it lands on the
-                    # viewport's matte default like they do.
-                    "--ignore-step-colors",
-                    "--color", "0.051269", "0.051269", "0.051269",
-                    "--attr", "barrelDiameter_mm=38.24",
-                    "--attr", "focalLength_mm=12",
-                    "--attr", "mount=C",
-                ]
-            elif group_name == "Lens" and stem.lower() == "mvl12m1-step":
-                # The 1" format sibling of the MVL12M23 above: same C-mount
-                # objective treatment, same anodized black, thread at +X. Its
-                # STEP is authored 40.894 mm off its own origin along the
-                # optical axis, so unlike the MVL12M23 it needs recentering --
-                # otherwise the whole barrel draws behind wherever it is
-                # placed.
-                source_axis = "+X"
-                extra_arguments = [
-                    "--source-origin", "-40.894", "0", "0",
-                    "--ignore-step-colors",
-                    "--color", "0.051269", "0.051269", "0.051269",
-                    "--attr", "barrelDiameter_mm=44.61",
-                    "--attr", "focalLength_mm=12",
-                    "--attr", "mount=C",
-                ]
-            elif group_name == "SLM" and stem.lower() == "s440c-step":
-                # Origin on the front face so the modulating plane, not the
-                # middle of the board, is what gets positioned -- the same
-                # convention the Exulus panel follows.
-                source_axis = "-Z"
-                extra_arguments = [
-                    "--source-origin", "5.10", "7.69", "20.14",
-                    "--attr", "activeWidth_mm=14.0",
-                    "--attr", "activeHeight_mm=10.5",
-                    "--attr", "reflective=1",
-                    "--attr", "slmKind=DMD",
-                ]
-            elif group_name == "LED" and stem.lower() == "ledw7e-step":
-                # Emission leaves the dome, which sits at the +X end of the
-                # envelope once the leads trailing behind it are included.
-                source_axis = "+Y"
-                extra_arguments = [
-                    "--source-origin", "0", "-9.2", "0",
-                    "--attr", "wavelength_nm=0",
-                    "--attr", "color=white",
-                    "--attr", "emissionOffset_mm=17.8",
-                    "--attr", "emissionCenterY_mm=0",
-                    "--attr", "emissionCenterZ_mm=0",
-                    "--attr", "beamBehavior=emit",
-                ]
-            elif group_name == "Mount" and stem.lower() == "lmr30_m-step":
-                # Origin on the bore axis at mid-thickness, and rolled so the
-                # mounting tab hangs below the optic where its post goes.
-                extra_arguments = [
-                    "--source-origin", "0", "0", "-5.08",
-                    "--source-roll-deg", "90",
-                    # A mount blocks the beam everywhere except its authored
-                    # aperture, so the ring's ø30.1 bore has to be declared or
-                    # the ray stops at the front face.
-                    "--attr", "beamApertureRadius_mm=15.05",
-                ]
-            elif group_name == "Mount" and stem.lower() == "mlh7_m-step":
-                # Mini-series fixed lens mount for a 6.35 mm optic. Same
-                # treatment as the LMR30 above -- origin on the bore axis at
-                # mid-thickness, rolled so the M3 tapped hole in its base
-                # points down at the post -- but its STEP puts that axis at
-                # (0.4159, 12.2563), not the origin, so it has to be named.
-                extra_arguments = [
-                    "--source-origin",
-                    "0.415913", "12.256343", "11.760101",
-                    "--source-roll-deg", "90",
-                    # Black anodized, like the cage plates and post holders it
-                    # sits among: the mount default of 0.9 renders it as
-                    # chrome. Roughness stays at the mount default of 0.08,
-                    # which is what LCP33B pairs with a matte metalness.
-                    "--metalness", "0",
-                    # The model reads the STEP's own face colors; this is
-                    # just the fallback for faces that have none.
-                    "--color", "0.051269", "0.051269", "0.051269",
-                    # The narrowest of its five bores -- the ø5.842 through
-                    # hole -- is what actually passes the beam.
-                    "--attr", "beamApertureRadius_mm=2.921",
-                ]
-            elif group_name == "Cage" and stem.lower() in Z_BORE_CAGE_PLATES:
-                # 30 mm cage plates whose STEP bore runs along its own Z. AUTO
-                # picks a square face as the optical axis and lays them
-                # sideways. A mount blocks the beam outside its declared
-                # aperture, so the bore has to be named, as on CRM1LT.
-                source_axis = "+Z"
-                extra_arguments = [
-                    "--attr",
-                    f"beamApertureRadius_mm={Z_BORE_CAGE_PLATES[stem.lower()]}",
-                ]
-            elif group_name == "Mount" and stem.lower() in UNCOLORED_BLACK_MOUNTS:
-                # Translation stage, rails and carriers whose STEP carries no
-                # face colors, so every face took the importer's glass-blue
-                # default and the mount metalness of 0.9 rendered them as
-                # chrome. They are black anodized on the bench: same matte
-                # black as MLH7 above. --ignore-step-colors because the importer
-                # only applies --color through it when the STEP has no colors
-                # at all; it also paints XYT1's few colored faces the same black.
-                extra_arguments = [
-                    "--metalness", "0",
-                    "--color", "0.051269", "0.051269", "0.051269",
-                    "--ignore-step-colors",
-                ]
-            elif group_name == "Detector" and stem.lower() == "det100a2-step":
-                # Origin on the SM1 input aperture rather than the middle of
-                # the housing, so the beam stops where the light enters.
-                source_axis = "+Z"
-                extra_arguments = [
-                    "--source-origin", "0", "0", "-22.15",
-                    "--source-roll-deg", "90",
-                    "--attr", "sensorWidth_mm=11.3",
-                    "--attr", "sensorHeight_mm=11.3",
-                    "--attr", "apertureDiameter_mm=26.3",
-                    "--attr", "beamBehavior=block",
-                ]
             # One unreadable file (a truncated download, an HTML error page
-            # saved as .step) must not fail the project load it runs inside:
-            # that answered 500 for every project until the file was found.
-            # SystemExit too, since the importer is a CLI and argparse exits.
+            # saved as .step) or a broken recipe beside it must not fail the
+            # project load it runs inside: that answered 500 for every project
+            # until the file was found. SystemExit too, since the importer is a
+            # CLI and argparse exits.
             try:
+                recipe = cad_recipes.load_recipe(step_path)
+                source_axis = recipe.get("forward_axis", source_forward_axis)
                 cad_importer.main([
                     step_path,
                     "--type", component_type,
@@ -295,11 +105,12 @@ def _sync_cad_catalog_group(
                     # "=" rather than a separate element: argparse reads a bare
                     # "-Z" as an unknown option, not as this option's value.
                     f"--source-forward-axis={source_axis}",
-                    *extra_arguments,
+                    *cad_recipes.importer_arguments(recipe),
                 ])
             except (Exception, SystemExit) as exc:
                 _FAILED_CONVERSIONS[step_path] = os.path.getmtime(step_path)
                 _report_failed_conversion(step_path, exc)
+
 
 # The cad/ folders converted automatically: (folder, optics:type, source axis).
 # tools/fetch_cad.py keeps its own copy of the folder names (AUTO_FOLDERS);

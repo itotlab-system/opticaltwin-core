@@ -177,6 +177,56 @@ It prints, for each part you do not have yet, the page to open and where to save
 the download. Follow steps 2 to 5 above for each one. Edit the manifest to match
 the parts you own.
 
+## Fix how a part is turned or coloured
+
+Some STEP files arrive facing the wrong way, with their origin away from the
+optical centre, or with no colours at all. The fixes for one part live in a
+small JSON file beside it, so a fix is never a code change:
+
+```
+cad/Lens/MVL12M1-Step.step
+cad/Lens/MVL12M1-Step.import.json      ← fixes for that file only
+cad/Breadboard/_group.import.json      ← defaults for every file in the folder
+```
+
+```json
+{
+  "note": "Thread at +X; the STEP is authored 40.894 mm off its own origin.",
+  "forward_axis": "+X",
+  "origin": [-40.894, 0, 0],
+  "ignore_step_colors": true,
+  "color": [0.051269, 0.051269, 0.051269],
+  "attrs": {"focalLength_mm": 12, "mount": "C"}
+}
+```
+
+`forward_axis` is the STEP axis that should face the beam (`+X` … `-Z`, or
+`AUTO`), `origin` the STEP point that becomes the part's zero point,
+`roll_deg` a turn about the beam. For the look: `color` with
+`ignore_step_colors` (one colour for the whole part), `opacity`,
+`metalness`, `roughness`, and per sub-part `mesh_colors` / `mesh_opacity`
+(keyed by the mesh names in the generated `model.usda`). `attrs` become the
+part's `optics:` attributes. The full list is at the top of
+`opticaltwin/cad_recipes.py`. Delete the part's `model.usda` after editing a
+recipe; it is converted again the next time a project opens.
+
+### Or from the browser (admin)
+
+With `OT_ADMIN_PASSWORD` set on the server (see
+[Running it for your lab](deployment.md#access-control)), **▦ Add a part**
+shows **Import CAD**: upload a STEP file, choose its folder and name, then
+place and style it in a preview before it is added. Hover a part in the
+browser and click **✎** to edit one already in the catalogue the same way.
+
+- **Position and zero point:** click a point on the part to make it the zero
+  point, drag it, turn it by quarter turns, or snap its centre onto the beam.
+- **Look:** presets (matte black, anodized, aluminium, glass), colours,
+  opacity and metal/matte, for the whole part or for selected sub-parts.
+
+What you choose is saved as the part's recipe file above, so the catalogue can
+rebuild the part from the STEP file later and get the same result. Editing a
+part changes it in every project that uses it; the editor lists them first.
+
 ## Parts the folders do not cover
 
 A part whose kind has no folder above (a resolution target, a camera with a

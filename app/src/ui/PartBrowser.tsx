@@ -46,19 +46,23 @@ function PartTile({
   selected,
   onPick,
   observe,
+  onEdit,
 }: {
   asset: string;
   preview: Component | undefined;
   selected: boolean;
   onPick: () => void;
+  /** Admin only: opens the part in the CAD editor. */
+  onEdit?: () => void;
   /** Registers the tile with the grid's viewport observer. */
   observe: (asset: string, element: HTMLElement | null) => void;
 }) {
   const photo = preview?.photo;
-  const thumb = photo ?? cachedThumb(asset);
+  const thumb = photo ?? cachedThumb(asset, preview);
   const specs = partSpecs(preview);
   const type = preview?.type ?? "";
-  return (
+  const { t } = useSettings();
+  const tile = (
     <button
       type="button"
       className={"part-tile" + (selected ? " sel" : "")}
@@ -86,6 +90,16 @@ function PartTile({
       )}
     </button>
   );
+  // Beside the tile, not inside it: a button cannot hold another button.
+  if (!onEdit || !preview?.cadDerived) return tile;
+  return (
+    <div className="part-tile-wrap">
+      {tile}
+      <button type="button" className="part-edit" onClick={onEdit} title={t("cad_edit_part")}>
+        ✎
+      </button>
+    </div>
+  );
 }
 
 export default function PartBrowser({
@@ -96,7 +110,13 @@ export default function PartBrowser({
   onClose,
   title,
   initialCategory,
+  onImport,
+  onEdit,
 }: {
+  /** Admin only: opens the CAD import. Absent, no button is shown. */
+  onImport?: () => void;
+  /** Admin only: opens a catalogue part in the CAD editor. */
+  onEdit?: (asset: string) => void;
   /** Heading; defaults to "Add a part". */
   title?: string;
   /** Open on this category (e.g. "Laser") instead of the whole catalogue. */
@@ -254,6 +274,11 @@ export default function PartBrowser({
             placeholder={t("part_search_placeholder")}
             onChange={(event) => setQuery(event.target.value)}
           />
+          {onImport && (
+            <button type="button" className="part-import" onClick={onImport}>
+              {t("cad_import")}
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn part-browser-close"
@@ -301,6 +326,7 @@ export default function PartBrowser({
                 selected={item === asset}
                 onPick={() => onPick(item)}
                 observe={observe}
+                onEdit={onEdit ? () => onEdit(item) : undefined}
               />
             ))}
           </div>

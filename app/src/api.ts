@@ -31,7 +31,102 @@ const post = (url: string, body?: unknown) =>
     body: body ? JSON.stringify(body) : undefined,
   }).then(j);
 
+// Like `j`, but a refusal carries the server's own reason ("already exists",
+// "not a STEP file"): the admin import has nothing else to show.
+const jReason = async (r: Response) => {
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.error || `${r.status} ${r.statusText}`);
+  return body;
+};
+
+export type CadImportGroup = { group: string; type: string; forwardAxis: string };
+
+/** An import recipe (opticaltwin/cad_recipes.py); unknown keys are kept as-is. */
+export type CadRecipe = {
+  forward_axis?: string;
+  roll_deg?: number;
+  origin?: [number, number, number];
+  color?: [number, number, number];
+  ignore_step_colors?: boolean;
+  metalness?: number;
+  roughness?: number;
+  opacity?: number;
+  mesh_colors?: Record<string, [number, number, number]>;
+  mesh_opacity?: Record<string, number>;
+  [key: string]: unknown;
+};
+
+export type CadImportJob = {
+  job: string;
+  group: string;
+  type: string;
+  name: string;
+  recipe: CadRecipe;
+  groupRecipe: CadRecipe;
+  status: "converting" | "ready" | "failed" | "committed";
+  error: string;
+  existing: boolean;
+  committing: boolean;
+  usedIn?: string[];
+  asset?: string;
+  preview?: Component;
+  /** The axis, roll and origin the last conversion actually used. */
+  pose?: { forwardAxis: string; rollDeg: number; origin: [number, number, number] };
+};
+
 export const api = {
+  // --- admin CAD import (backend/cad_import.py) --------------------------
+  adminStatus: (): Promise<{ enabled: boolean; admin: boolean }> =>
+    fetch("/api/admin/status").then(j),
+  adminLogin: (password: string) =>
+    fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    }).then((r) => r.ok),
+  cadImportGroups: (): Promise<{ groups: CadImportGroup[] }> =>
+    fetch("/api/admin/cad/groups").then(j),
+  cadImport: (file: File, group: string, name: string): Promise<{ job: string }> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("group", group);
+    form.append("name", name);
+    return fetch("/api/admin/cad/import", { method: "POST", body: form }).then(jReason);
+  },
+  cadImportJob: (job: string): Promise<CadImportJob> =>
+    fetch(`/api/admin/cad/jobs/${job}`).then(jReason),
+  cadEditPart: (asset: string): Promise<{ job: string }> =>
+    fetch("/api/admin/cad/edit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ asset }),
+    }).then(jReason),
+  cadImportRecipe: (job: string, recipe: CadRecipe): Promise<{ converting: boolean }> =>
+    fetch(`/api/admin/cad/jobs/${job}/recipe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(recipe),
+    }).then(jReason),
+  // Turn/move the converted part (its own frame); answers the new recipe.
+  cadImportTransform: (
+    job: string, recipe: CadRecipe, rotation: number[][], translation: number[],
+  ): Promise<{ recipe: CadRecipe }> =>
+    fetch(`/api/admin/cad/jobs/${job}/transform`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipe, rotation, translation }),
+    }).then(jReason),
+  // Answers at once; poll the job until it reports "committed".
+  cadImportCommit: (job: string, recipe: CadRecipe) =>
+    fetch(`/api/admin/cad/jobs/${job}/commit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(recipe),
+    }).then(jReason),
+  cadImportCancel: (job: string) =>
+    fetch(`/api/admin/cad/jobs/${job}/cancel`, { method: "POST" }).then(jReason),
+
+
   listProjects: (): Promise<{
     projects: ProjectSummary[]; templates: Template[];
     lasers?: LaserOption[]; defaultBeamHeight?: number;

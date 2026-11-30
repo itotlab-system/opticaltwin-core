@@ -1,0 +1,15 @@
+{
+  "note": "Origin on the front face so the modulating plane, not the middle of the board, is what gets positioned -- the same convention the Exulus panel follows.",
+  "forward_axis": "-Z",
+  "origin": [
+    5.1,
+    7.69,
+    20.14
+  ],
+  "attrs": {
+    "activeWidth_mm": 14.0,
+    "activeHeight_mm": 10.5,
+    "reflective": 1,
+    "slmKind": "DMD"
+  }
+}

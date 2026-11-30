@@ -1,0 +1,18 @@
+{
+  "note": "Mini-series lens mount for a 6.35 mm optic. Same treatment as LMR30, but its STEP puts the bore axis at (0.4159, 12.2563). Black anodized (metalness 0, not the mount default chrome); the color is only the fallback for faces without a STEP color. The narrowest bore (5.842 mm through hole) passes the beam.",
+  "origin": [
+    0.415913,
+    12.256343,
+    11.760101
+  ],
+  "roll_deg": 90,
+  "metalness": 0,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "attrs": {
+    "beamApertureRadius_mm": 2.921
+  }
+}

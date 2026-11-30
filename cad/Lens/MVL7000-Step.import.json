@@ -1,0 +1,19 @@
+{
+  "note": "An objective, not a bare element: its barrel is black rather than glass.",
+  "forward_axis": "+X",
+  "origin": [
+    -33.36,
+    0,
+    0
+  ],
+  "attrs": {
+    "barrelDiameter_mm": 61.849,
+    "sizeX_mm": 173.044,
+    "sizeY_mm": 68.461,
+    "sizeZ_mm": 61.849,
+    "centerX_mm": 0.003,
+    "centerY_mm": 3.306,
+    "centerZ_mm": 0,
+    "mount": "C"
+  }
+}

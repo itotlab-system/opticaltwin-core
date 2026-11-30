@@ -7,6 +7,7 @@ import Viewport, {
 } from "./scene/Viewport";
 import Outliner from "./ui/Outliner";
 import PartBrowser from "./ui/PartBrowser";
+import CadImportDialog from "./ui/CadImportDialog";
 import AssemblyEditor from "./ui/AssemblyEditor";
 import {
   ASSEMBLY_KEY, buildOption, editableAssembly, mainParts, supportOptions,
@@ -88,6 +89,13 @@ export default function App() {
   const [asset, setAsset] = useState("");
   const [isPlacing, setIsPlacing] = useState(false);
   const [browsingParts, setBrowsingParts] = useState(false);
+  // Admin CAD import: offered only when the server has OT_ADMIN_PASSWORD set.
+  const [cadImportEnabled, setCadImportEnabled] = useState(false);
+  const [importingCad, setImportingCad] = useState(false);
+  const [editingCad, setEditingCad] = useState<string | null>(null);
+  useEffect(() => {
+    api.adminStatus().then((s) => setCadImportEnabled(s.enabled)).catch(() => {});
+  }, []);
   const [status, setStatus] = useState("");
   const { busy, busyVisible, runBusy } = useBusy();
   // The "build from a photo" screen, over the editor.
@@ -1220,6 +1228,27 @@ export default function App() {
             asset={asset}
             onPick={handlePickPart}
             onClose={() => setBrowsingParts(false)}
+            onImport={cadImportEnabled ? () => setImportingCad(true) : undefined}
+            onEdit={cadImportEnabled ? setEditingCad : undefined}
+          />
+        )}
+        {(importingCad || editingCad) && (
+          <CadImportDialog
+            key={editingCad ?? "new"}
+            editAsset={editingCad ?? undefined}
+            onClose={() => { setImportingCad(false); setEditingCad(null); }}
+            onImported={async (imported, edited) => {
+              setImportingCad(false);
+              setEditingCad(null);
+              const shown = imported.replace(/\.usda$/, "");
+              setStatus(t(edited ? "cad_saved" : "cad_added", { name: shown }));
+              // The catalogue rides in the project payload.
+              if (current) {
+                const fresh = await api.getProject(current);
+                dataRef.current = fresh;
+                setData(fresh);
+              }
+            }}
           />
         )}
         {browsingAssemblies && data && (
