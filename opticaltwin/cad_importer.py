@@ -1249,6 +1249,32 @@ def add_zero_xyz_rotation(
     xformable.AddRotateZOp().Set(0.0)
 
 
+IMPORT_POSE_KEY = "opticaltwinImport"
+
+
+def record_import_pose(
+    output_path: Path,
+    source_forward_axis: str,
+    source_origin: tuple[float, float, float],
+    source_roll_deg: float,
+) -> None:
+    """Note in the layer how the STEP was turned and moved to make this model.
+
+    AUTO and the auto-centring rules mean the recipe alone does not say which
+    axis and origin were actually used. The admin CAD import reads this back to
+    turn "move the part this far / this point is the origin" into a recipe.
+    """
+    layer = Sdf.Layer.FindOrOpen(str(output_path))
+    data = dict(layer.customLayerData)
+    data[IMPORT_POSE_KEY] = {
+        "sourceForwardAxis": source_forward_axis,
+        "sourceOrigin": Gf.Vec3d(*source_origin),
+        "sourceRollDeg": float(source_roll_deg),
+    }
+    layer.customLayerData = data
+    layer.Save()
+
+
 def configure_generated_asset(
     output_path: Path,
     *,
@@ -2222,6 +2248,12 @@ def main(argv: list[str] | None = None) -> None:
             else -90.0 if post_component else 0.0
         ),
         bottom_centered=bottom_centered_component,
+    )
+    record_import_pose(
+        output_path,
+        effective_source_axis,
+        effective_source_origin,
+        effective_source_roll,
     )
 
     print(f"{MODEL_FILE}の生成に成功しました")

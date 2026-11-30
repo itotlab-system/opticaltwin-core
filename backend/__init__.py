@@ -16,7 +16,7 @@ Modules are layered; a module imports only from the ones above it:
     payload                        the JSON the client renders
     beam_edit, lasers              editing the beam; starting from a laser
     editing, undo, projects,       the routes, one blueprint per area
-    photo, auth, static
+    photo, auth, cad_import, static
     compression                    gzips large JSON responses on the way out
 
 Two rules keep the tests honest:
@@ -47,11 +47,13 @@ def create_app():
     app.secret_key = os.environ.get("OT_SESSION_SECRET") or secrets.token_hex(32)
 
     from backend import (
-        assemblies, auth, beam_edit, callouts, compression, editing, glb, groups, library,
-        photo, pins, presence, projects, static, thumbnails, undo, version,
+        assemblies, auth, beam_edit, cad_import, callouts, compression, editing, glb,
+        groups, library, photo, pins, presence, projects, static, thumbnails, undo,
+        version,
     )
     for module in (auth, projects, editing, undo, beam_edit, callouts, groups,
-                   pins, presence, photo, thumbnails, library, assemblies, glb, version, static,
+                   pins, presence, photo, thumbnails, library, assemblies, cad_import, glb,
+                   version, static,
                    compression):
         app.register_blueprint(module.bp)
     return app

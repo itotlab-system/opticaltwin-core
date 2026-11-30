@@ -1,0 +1,7 @@
+{
+  "note": "30 mm cage plate whose bore runs along the STEP's own Z (AUTO would lay it sideways). The bore radius is measured off the CAD.",
+  "forward_axis": "+Z",
+  "attrs": {
+    "beamApertureRadius_mm": 12.7
+  }
+}

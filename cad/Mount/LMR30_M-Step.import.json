@@ -1,0 +1,12 @@
+{
+  "note": "Origin on the bore axis at mid-thickness, rolled so the mounting tab hangs below the optic where its post goes. A mount blocks the beam outside its declared aperture, so the ring's 30.1 mm bore is declared.",
+  "origin": [
+    0,
+    0,
+    -5.08
+  ],
+  "roll_deg": 90,
+  "attrs": {
+    "beamApertureRadius_mm": 15.05
+  }
+}

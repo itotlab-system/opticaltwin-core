@@ -1,0 +1,15 @@
+{
+  "note": "C-mount objective with a black barrel. The STEP already sits on its optical axis with the C-mount thread at +X (the end facing the sensor/DMD). It carries no face colors, so it is painted the anodized black the cage plates and post holders read out of their own STEP files.",
+  "forward_axis": "+X",
+  "ignore_step_colors": true,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "attrs": {
+    "barrelDiameter_mm": 38.24,
+    "focalLength_mm": 12,
+    "mount": "C"
+  }
+}

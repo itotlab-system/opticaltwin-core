@@ -17,6 +17,13 @@ resolves to the latest release, so a citation of it stays valid.
 
 ### Added
 
+- **Import manufacturer CAD from the browser (admin).** With
+  `OT_ADMIN_PASSWORD` set, *Add a part → Import CAD* uploads a STEP file,
+  converts it in a separate process, and opens it in a preview: click a point
+  to make it the zero point, drag or turn it against the beam, and choose its
+  look (presets, colours, opacity, metal/matte) for the whole part or for
+  selected sub-parts. Parts already in the catalogue open in the same editor
+  from **✎** on their tile. Off unless the password is set.
 - **See who else has a project open.** When someone else has the same bench
   open, a note at the top of the 3D view names them. If they change something,
   it offers *Reload* instead of leaving a stale bench on screen to be edited
@@ -26,6 +33,15 @@ resolves to the latest release, so a citation of it stays valid.
   commit (no login needed), and the gallery shows a small `v <commit>`, marked
   when the page and the server differ, so an old tab after an update is easy to
   spot.
+
+### Changed
+
+- **Per-part conversion fixes are now files, not code.** How a STEP file is
+  turned, where its zero point is, and its colours and `optics:` attributes
+  live in `cad/<Folder>/<file>.import.json` beside it (see the CAD guide),
+  instead of special cases in the server. The parts converted before are
+  converted exactly as before. New recipe keys: `opacity`, `mesh_colors`,
+  `mesh_opacity`.
 
 ### Fixed
 

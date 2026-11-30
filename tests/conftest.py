@@ -41,6 +41,7 @@ def isolated_backend(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(setup_projects, "PROJECTS_DIR", str(projects_dir))
     monkeypatch.setattr(config, "BUILD_DIR", str(build_dir))
     monkeypatch.setattr(config, "AUTH_PASSWORD", "")
+    monkeypatch.setattr(config, "ADMIN_PASSWORD", "")
     monkeypatch.setattr(history, "_HISTORY", {})
     # Response caches start empty too: they key on file stamps, so a stale
     # entry is unlikely, but a test should never be answered by another's.

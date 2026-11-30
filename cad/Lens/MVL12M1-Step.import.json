@@ -1,0 +1,20 @@
+{
+  "note": "The 1\" format sibling of the MVL12M23: same black, thread at +X. Its STEP is authored 40.894 mm off its own origin along the optical axis, hence the recentering.",
+  "forward_axis": "+X",
+  "origin": [
+    -40.894,
+    0,
+    0
+  ],
+  "ignore_step_colors": true,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "attrs": {
+    "barrelDiameter_mm": 44.61,
+    "focalLength_mm": 12,
+    "mount": "C"
+  }
+}

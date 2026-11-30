@@ -1,0 +1,12 @@
+{
+  "note": "Every breadboard: rolled flat, plain brushed aluminium regardless of the STEP's colors.",
+  "roll_deg": 90,
+  "color": [
+    0.72,
+    0.74,
+    0.78
+  ],
+  "ignore_step_colors": true,
+  "metalness": 1,
+  "roughness": 1
+}

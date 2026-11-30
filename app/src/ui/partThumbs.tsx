@@ -26,8 +26,17 @@ const CAPTURE_TIMEOUT_MS = 8000;
 // projects, reuses what was already drawn.
 const CACHE = new Map<string, string>();
 
-export function cachedThumb(asset: string): string | undefined {
-  return CACHE.get(asset);
+/**
+ * The cache key for a part's tile: its asset *and* which conversion of its
+ * model it is. Keyed by asset alone, a part re-converted with a new look (the
+ * admin CAD import) kept its old picture for good — tiles persist on disk.
+ */
+export function thumbKey(asset: string, preview: Component | undefined): string {
+  return preview?.modelStamp ? `${asset}@${preview.modelStamp}` : asset;
+}
+
+export function cachedThumb(asset: string, preview?: Component): string | undefined {
+  return CACHE.get(thumbKey(asset, preview));
 }
 
 /* ---- across-session cache -------------------------------------------------
@@ -206,7 +215,9 @@ function ThumbnailForge({
       .slice(from)
       .find(
         (asset) =>
-          !CACHE.has(asset) && !attempted.current.has(asset) && previews[asset],
+          !CACHE.has(thumbKey(asset, previews[asset])) &&
+          !attempted.current.has(asset) &&
+          previews[asset],
       ) ?? null;
 
   useEffect(() => {
@@ -266,8 +277,9 @@ function ThumbnailForge({
   // ~3.2 s each, which is the whole reason the catalogue took minutes to fill.
   const finish = (dataUrl: string | null) => {
     if (current && dataUrl) {
-      CACHE.set(current, dataUrl);
-      persistThumb(current, dataUrl);
+      const key = thumbKey(current, previews[current]);
+      CACHE.set(key, dataUrl);
+      persistThumb(key, dataUrl);
     }
     if (current) attempted.current.add(current);
     onCaptured();
@@ -342,7 +354,9 @@ export function useThumbnails(
     ];
   }, [previews, visible, enabled, restored]);
 
-  const pending = order.filter((asset) => !CACHE.has(asset)).length;
+  const pending = order.filter(
+    (asset) => !CACHE.has(thumbKey(asset, previews?.[asset])),
+  ).length;
 
   // Unmounted once every tile is drawn: the canvas runs an always-on frameloop,
   // and an idle forge would keep rendering nothing for as long as the browser

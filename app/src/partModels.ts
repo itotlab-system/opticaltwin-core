@@ -37,3 +37,8 @@ export function partModel(asset: string): Promise<Component> {
   }
   return loading;
 }
+
+/** Drop a part's held model, after the admin import re-converted it. */
+export function forgetPartModel(asset: string) {
+  cache.delete(asset);
+}

@@ -26,6 +26,10 @@ app/playwright-report/
 # would commit it as if it were a team's project.
 projects/e2e-*/
 
+# Admin CAD import: uploads waiting for their orientation to be checked
+# (backend/cad_import.py). Committed parts move into cad/ and components/.
+.cad_import/
+
 # Generated locally by setup_projects.py -- not part of the published source.
 components/
 projects/

@@ -1,0 +1,17 @@
+{
+  "note": "Emission leaves the dome, which sits at the +X end of the envelope once the leads trailing behind it are included.",
+  "forward_axis": "+Y",
+  "origin": [
+    0,
+    -9.2,
+    0
+  ],
+  "attrs": {
+    "wavelength_nm": 0,
+    "color": "white",
+    "emissionOffset_mm": 17.8,
+    "emissionCenterY_mm": 0,
+    "emissionCenterZ_mm": 0,
+    "beamBehavior": "emit"
+  }
+}

@@ -148,16 +148,37 @@ def _build_library_preview(asset, with_geometry=False):
     `with_geometry` is False for the payload-wide catalogue and True for the
     single part fetched on demand (part-browser tile, placement ghost).
     """
-    cad_assets = ol.cad_library_assets(config.LIB_DIR)
     component_name = uu.get_component_name(asset)
     path = uu.get_component_usda_path(config.LIB_DIR, component_name)
+    cad_derived = asset in ol.cad_library_assets(config.LIB_DIR)
+    component = _build_model_preview(path, asset, cad_derived, with_geometry)
+    if component is None:
+        return None
+    # Which conversion of the model this is: the browser keeps drawn tiles
+    # across sessions, and a part re-converted by the admin import must not
+    # keep the picture of its old look.
+    component["modelStamp"] = int(os.path.getmtime(path))
+    photo_mtime = _library_photo_mtime(component_name)
+    if photo_mtime is not None:
+        # Cache-busted by mtime: replacing the file replaces the tile.
+        component["photo"] = (
+            f"/api/library/photo/{component_name}?v={int(photo_mtime)}"
+        )
+    return component
+
+def _build_model_preview(path, asset, cad_derived, with_geometry):
+    """A model file posed at the origin, as the client draws components.
+
+    Split from `_build_library_preview` so the admin CAD import can preview a
+    freshly converted model that is not in the catalogue yet.
+    """
     if not os.path.exists(path):
         return None
     stage = Usd.Stage.Open(path)
     if stage is None or not stage.GetDefaultPrim().IsValid():
         return None
     root = stage.GetDefaultPrim()
-    cad_derived = asset in cad_assets
+    component_name = uu.get_component_name(asset)
     component = {
         "name": component_name,
         "type": root.GetAttribute("optics:type").Get(),
@@ -173,12 +194,6 @@ def _build_library_preview(asset, with_geometry=False):
         "asset": asset,
         "cadDerived": cad_derived,
     }
-    photo_mtime = _library_photo_mtime(component_name)
-    if photo_mtime is not None:
-        # Cache-busted by mtime: replacing the file replaces the tile.
-        component["photo"] = (
-            f"/api/library/photo/{component_name}?v={int(photo_mtime)}"
-        )
     # The generated (Generic) parts are drawn procedurally by the client
     # from their `optics:` dims, so shipping their gprims would be dead
     # weight in a payload that already carries every CAD mesh.

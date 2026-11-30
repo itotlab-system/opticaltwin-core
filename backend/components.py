@@ -87,6 +87,9 @@ def _component_mesh_arrays(stage, component_prim, *, transparent_points_only=Fal
         display_color = usd_mesh.GetDisplayColorAttr().Get() or [(0.6, 0.7, 0.8)]
         color = display_color[0]
         mesh_data = {
+            # The prim name the importer's --mesh-color / --mesh-opacity rules
+            # address; the admin import lists sub-parts by it.
+            "name": prim.GetName(),
             "points": local_points,
             "indices": triangles,
             "color": [float(color[0]), float(color[1]), float(color[2])],
