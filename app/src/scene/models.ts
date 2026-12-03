@@ -4,7 +4,6 @@
 // To add a model: drop a file in app/public/models/, then add an entry below.
 // `scale` (mm→mm fudge) and `rot` (radians, applied before the part's own rotZ)
 // let you line a vendor model up with our convention (clear aperture facing +X).
-// See docs/dev/ASSETS.md for how to source and convert models.
 
 export interface ModelDef {
   url: string;
