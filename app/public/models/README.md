@@ -11,8 +11,7 @@ Naming: use the component `optics:type`, e.g. `camera.glb`, `eyepiece.glb`,
 Conventions to match (so the model lines up):
 - **Units: millimetres**, centred on the component origin.
 - **Clear aperture / optical axis faces +X** (rotate in `models.ts` `rot` if not).
-- Keep them **light** (target < ~50k triangles, Draco-compressed) — see
-  `docs/dev/ASSETS.md` for the sourcing + STEP→glТF + optimise pipeline.
+- Keep them **light** (target < ~50k triangles, Draco-compressed).
 
 Until a `.glb` exists for a type, the editor falls back to the procedural shape,
 so you can add models one at a time.

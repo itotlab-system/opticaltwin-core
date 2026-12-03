@@ -58,30 +58,6 @@ The backend serves `app/dist/` automatically in production. See `../README.md`.
   `Esc` steps back out. Membership is stored in the USD layer (`optics:groups`).
 - **Optimistic editing** — moves update the 3D immediately, then POST to backend
 
-## Source layout
-
-```
-src/
-  App.tsx               # state, layout, optimistic edits
-  api.ts                # REST client
-  types.ts              # shared TypeScript interfaces
-  groups.ts             # selection rules + rigid-body group maths (pure)
-  scene/
-    Viewport.tsx        # R3F canvas (lighting, controls, postprocessing)
-    Component3D.tsx     # per-component 3D mesh
-    Beam.tsx            # planning polyline (geometry only)
-    Breadboard.tsx      # hole grid
-    GroupOutline.tsx    # dashed box + label around a group
-  ui/
-    Outliner.tsx        # component tree
-    Inspector.tsx       # numeric editor + beam pin controls
-    GroupInspector.tsx  # multi-selection panel (rename, nudge, ungroup)
-    ProjectGallery.tsx  # landing page
-  theme.css             # dark engineering theme
-```
-
----
-
 ---
 
 # OpticalTwin — ウェブアプリ（React + React Three Fiber）
@@ -143,22 +119,3 @@ cd app && npm run build    # app/dist/ に出力されます
   移動・回転しても相対位置は保たれます。ダブルクリックでグループ内に入って
   個別編集、`Esc` で戻ります。グループ情報は USD（`optics:groups`）に保存されます。
 - **楽観的編集** — 3Dはすぐに更新し、その後バックエンドにPOSTで送信
-
-## ソース構成
-
-```
-src/
-  App.tsx               # 状態管理・レイアウト・楽観的編集
-  api.ts                # REST クライアント
-  types.ts              # TypeScript インターフェース
-  scene/
-    Viewport.tsx        # R3F キャンバス（ライティング・コントロール）
-    Component3D.tsx     # コンポーネントの3Dメッシュ
-    Beam.tsx            # ビーム計画ライン（ジオメトリのみ）
-    Breadboard.tsx      # ホールグリッド
-  ui/
-    Outliner.tsx        # コンポーネントツリー
-    Inspector.tsx       # 数値エディタ・ビームピンコントロール
-    ProjectGallery.tsx  # ランディングページ
-  theme.css             # ダークエンジニアリングテーマ
-```

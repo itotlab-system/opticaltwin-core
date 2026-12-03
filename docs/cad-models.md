@@ -238,8 +238,8 @@ python -m opticaltwin.cad_importer cad/Target/R1L1S7P-Step.step --type target \
 ```
 
 The same command fixes a model that comes in facing the wrong way, sitting off
-its optical axis, or too heavy to edit smoothly. See
-[dev/ASSETS.md](dev/ASSETS.md) for the conversion and optimisation options.
+its optical axis, or too heavy to edit smoothly; `python -m opticaltwin.cad_importer --help`
+lists its options.
 
 ## If nothing appears
 
