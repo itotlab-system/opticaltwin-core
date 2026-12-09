@@ -18,7 +18,7 @@ test("a new design starts from a laser at the chosen beam height", async ({ page
   await page.goto("/");
   await loginIfNeeded(page);
 
-  await page.getByTestId("new-project-tile").click();
+  await page.getByTestId("new-project").click();
   await page.locator(".newform input").first().fill(project);
   // It is the default way in, and its two choices appear with it.
   await expect(page.getByTestId("new-template")).toHaveValue("from_laser");
@@ -66,17 +66,18 @@ test("the fold targets turn a mirror to send the beam that way", async ({ page, 
   await expect(page.locator(".fold-target.current")).toHaveCount(1);
 });
 
-test("the tile at the end of the gallery opens the new-project form", async ({ page }) => {
+test("the fixed New project button opens the new-project dialog", async ({ page }) => {
   project = "";
   await page.goto("/");
   await loginIfNeeded(page);
-  const tile = page.getByTestId("new-project-tile");
-  await tile.click();
-  await expect(page.locator(".newform")).toBeVisible();
+  await page.getByTestId("new-project").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
   await expect(page.locator(".newform input").first()).toBeFocused();
-  // While the form is open the tile steps aside; Cancel brings it back.
-  await expect(tile).toHaveCount(0);
+  // Cancel and Escape both put it away without creating anything.
   await page.getByTestId("new-cancel").click();
-  await expect(page.locator(".newform")).toHaveCount(0);
-  await expect(tile).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.getByTestId("new-project").click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });

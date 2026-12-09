@@ -1,0 +1,8 @@
+{
+  "note": "60 mm cage plate, SM2 bore along the STEP's Z. The bore axis sits off the STEP origin, at (-2.4, 5.4); origin is the bore centre at mid-thickness. Radius measured off the CAD.",
+  "forward_axis": "+Z",
+  "origin": [-2.4, 5.4, -2.37],
+  "attrs": {
+    "beamApertureRadius_mm": 24.1
+  }
+}

@@ -101,7 +101,7 @@ test.describe("card actions menu", () => {
     const menu = card.getByRole("menu");
     await expect(menu).toBeVisible();
 
-    await page.locator(".gallery-head h1").click();
+    await page.getByTestId("view-title").click();
     await expect(menu).toHaveCount(0);
     await expect(page.locator(".gallery")).toBeVisible();
   });

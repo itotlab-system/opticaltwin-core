@@ -7,11 +7,20 @@ import { boardLabel, editedLabel } from "./relativeTime";
 import CardMenu from "./CardMenu";
 import FolderPicker from "./FolderPicker";
 import VersionLabel from "./VersionLabel";
+import {
+  type GallerySort, matchesQuery, noteOpened, readPins, readRecent, readSort,
+  renameInLists, sortProjects, writePins, writeSort,
+} from "../galleryFind";
 
-// Which folder tab was open last. The gallery unmounts whenever a project is
-// opened, so without this every trip back to the list lands on "All" — and a
-// lab that works inside one year's folder would re-pick it all day.
-const TAB_KEY = "ot.galleryFolder";
+// The gallery is a sidebar of views and one pane. The pane shows
+// one view at a time, so the page does not grow with the project count; Home
+// (pins + recently opened) is the same size at 10 projects and at 100.
+const VIEW_KEY = "ot.galleryView";
+const HOME = "home";
+const ALL = "all";
+const ARCHIVE = "archive";
+/** Prefix of a folder's view key: "folder:2027年度". */
+const FOLDER = "folder:";
 
 const FROM_LASER = "from_laser";
 
@@ -82,9 +91,47 @@ export default function ProjectGallery({
   const [draft, setDraft] = useState("");
   // The card whose "move to folder" dialog is open, if any.
   const [filing, setFiling] = useState<ProjectSummary | null>(null);
-  // Selected folder tab: "" is every folder at once.
-  const [tab, setTab] = useState(() => localStorage.getItem(TAB_KEY) ?? "");
-  const [archiveOpen, setArchiveOpen] = useState(false);
+  // Which view the main pane shows (VIEW_KEY): the gallery unmounts whenever a
+  // project is opened, so without this every trip back would lose your place.
+  const [view, setView] = useState<string>(
+    () => localStorage.getItem(VIEW_KEY) ?? (readPins().length || readRecent().length ? HOME : ALL),
+  );
+  // Finding (galleryFind.ts). The query is not kept: coming back to a gallery
+  // still filtered from last time looks like projects went missing. The sort
+  // is a preference, so it is.
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<GallerySort>(readSort);
+  const [pins, setPins] = useState(() => new Set(readPins()));
+  const [recentNames, setRecentNames] = useState(readRecent);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searching = query.trim() !== "";
+  useEffect(() => { writeSort(sort); }, [sort]);
+
+  // "/" jumps to the search box, as in Figma, GitHub and Gmail — unless the
+  // key is meant for a field the user is already typing in.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  function open(project: string) {
+    noteOpened(project);
+    onOpen(project);
+  }
+
+  function togglePin(project: string) {
+    const next = new Set(pins);
+    if (!next.delete(project)) next.add(project);
+    writePins([...next]);
+    setPins(next);
+  }
 
   // A picture of each bench, drawn once per project revision by a single
   // offscreen canvas. Every card is "visible" — a gallery is a short list, and
@@ -98,59 +145,65 @@ export default function ProjectGallery({
   // Deleted and renamed projects leave their picture behind in localStorage.
   useEffect(() => { pruneBenchThumbs(names); }, [names]);
 
-  // Every folder label in use. Archived projects count: their folder must stay
-  // on the tab strip, or a folder emptied by archiving takes its own tab away
-  // while you are standing in it.
+  // Every folder label in use, with how many live projects it holds. Archived
+  // projects keep their folder listed, or a folder emptied by archiving would
+  // take its own sidebar entry away while you are standing in it.
   const folders = useMemo(() => {
-    const seen = new Set<string>();
-    for (const p of projects) if (p.folder) seen.add(p.folder);
-    return [...seen].sort((a, b) => a.localeCompare(b, lang === "ja" ? "ja" : "en"));
-  }, [projects, lang]);
-
-  // A folder that no longer exists (its last project was moved out or deleted)
-  // must not leave the gallery filtered to nothing with no way back.
-  useEffect(() => {
-    if (tab && !folders.includes(tab)) setTab("");
-  }, [folders, tab]);
-
-  useEffect(() => { localStorage.setItem(TAB_KEY, tab); }, [tab]);
-
-  const inTab = useMemo(
-    () => projects.filter((p) => !tab || p.folder === tab),
-    [projects, tab]
-  );
-  const live = useMemo(() => inTab.filter((p) => !p.archived), [inTab]);
-  const archived = useMemo(() => inTab.filter((p) => p.archived), [inTab]);
-
-  // In the "all folders" tab the live cards are grouped under their folder,
-  // with the unfiled ones last — that section is the pile you haven't sorted
-  // yet, and it belongs at the bottom. Inside a single folder's tab there is
-  // nothing to group by, so it stays one flat grid.
-  const sections = useMemo(() => {
-    if (tab) return [{ key: tab, label: "", items: live }];
-    const byFolder = new Map<string, ProjectSummary[]>();
-    for (const p of live) {
-      const key = p.folder || "";
-      const list = byFolder.get(key);
-      if (list) list.push(p); else byFolder.set(key, [p]);
+    const count = new Map<string, number>();
+    for (const p of projects) {
+      if (p.folder) count.set(p.folder, (count.get(p.folder) ?? 0) + (p.archived ? 0 : 1));
     }
-    const filed = [...byFolder.entries()]
-      .filter(([key]) => key)
+    return [...count.entries()]
       .sort((a, b) => a[0].localeCompare(b[0], lang === "ja" ? "ja" : "en"))
-      .map(([key, items]) => ({ key, label: key, items }));
-    const loose = byFolder.get("") ?? [];
-    // Sections only earn a heading once there is more than one of them —
-    // a lab that files nothing should see exactly the gallery it has today.
-    if (!filed.length) return [{ key: "", label: "", items: loose }];
-    return loose.length
-      ? [...filed, { key: "__loose", label: t("folder_unfiled"), items: loose }]
-      : filed;
-  }, [live, tab, lang, t]);
+      .map(([name, n]) => ({ name, n }));
+  }, [projects, lang]);
+  const folderNames = useMemo(() => folders.map((f) => f.name), [folders]);
+  const liveCount = projects.filter((p) => !p.archived).length;
+  const archivedCount = projects.length - liveCount;
 
-  // The tab strip and the archive drawer are both hidden until the lab
-  // actually uses them, so nothing new appears for a gallery of five
-  // unsorted projects.
-  const showTabs = folders.length > 0;
+  const ordered = useMemo(
+    () => sortProjects(projects, sort, pins, lang), [projects, sort, pins, lang],
+  );
+  const pinned = useMemo(() => ordered.filter((p) => pins.has(p.name) && !p.archived), [ordered, pins]);
+  // The benches this browser opened last — most visits reopen the same one or
+  // two. Pinned ones are already above, so they are not listed twice.
+  const recent = useMemo(() => {
+    const byName = new Map(projects.map((p) => [p.name, p]));
+    return recentNames
+      .map((n) => byName.get(n))
+      .filter((p): p is ProjectSummary => !!p && !p.archived && !pins.has(p.name));
+  }, [projects, recentNames, pins]);
+
+  // The view actually shown. A folder that no longer exists, an emptied
+  // archive or a Home with nothing on it falls back to All rather than leave
+  // the user on a blank page with no way to tell why.
+  const folderOf = (v: string) => (v.startsWith(FOLDER) ? v.slice(FOLDER.length) : "");
+  const shown =
+    view === HOME && (pinned.length || recent.length) ? HOME
+    : view === ARCHIVE && archivedCount ? ARCHIVE
+    : folderOf(view) && folderNames.includes(folderOf(view)) ? view
+    : ALL;
+  const currentFolder = folderOf(shown);
+  useEffect(() => { localStorage.setItem(VIEW_KEY, view); }, [view]);
+
+  // A search looks through every folder and the archive: the person typing a
+  // name does not know, or care, where it was filed.
+  const results = useMemo(
+    () => (searching ? ordered.filter((p) => matchesQuery(p, query)) : []),
+    [ordered, searching, query],
+  );
+  const grid = searching ? results
+    : shown === ARCHIVE ? ordered.filter((p) => p.archived)
+    : currentFolder ? ordered.filter((p) => !p.archived && p.folder === currentFolder)
+    : ordered.filter((p) => !p.archived);
+  // Inside a folder its name is the page title; everywhere else a mixed grid
+  // has to say where each card lives.
+  const showFolderOnCard = !currentFolder && folders.length > 0;
+
+  const viewTitle = searching ? t("gallery_results", { n: results.length })
+    : shown === HOME ? t("gallery_home")
+    : shown === ARCHIVE ? t("gallery_archive")
+    : currentFolder || t("folder_all");
 
   async function duplicate(project: string) {
     setCopying(project); setErr("");
@@ -184,18 +237,12 @@ export default function ProjectGallery({
     if (!next || next === project) return;
     try {
       await onRename(project, next);
+      renameInLists(project, next);
+      setPins(new Set(readPins()));
+      setRecentNames(readRecent());
     } catch (e) {
       setErr(isConflict(e) ? t("err_exists") : t("err_rename"));
     }
-  }
-
-  const newFormRef = useRef<HTMLDivElement>(null);
-  function openNewForm() {
-    setShowNew(true);
-    // The form opens at the top of the page; bring it to the user, who
-    // clicked at the bottom of the grid.
-    requestAnimationFrame(() =>
-      newFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
 
   function closeNewForm() {
@@ -206,13 +253,13 @@ export default function ProjectGallery({
     if (!name.trim()) { setErr(t("err_name")); return; }
     setBusy(true); setErr("");
     try {
-      // A project created while a folder tab is open belongs in that folder —
+      // A project created while a folder is open belongs in that folder —
       // that is what "I am working in 2027年度" means. Filing it afterwards
       // from the card menu would be busywork every single time.
       const start: NewProjectStart = template === FROM_LASER
         ? { laser: laser || lasers[0]?.asset, beamHeight: Number(beamHeight) }
         : {};
-      await onCreate(name.trim(), template, tab, start);
+      await onCreate(name.trim(), template, currentFolder, start);
       setShowNew(false); setName("");
     } catch (e) {
       setErr(isConflict(e) ? t("err_exists") : t("err_create"));
@@ -222,6 +269,7 @@ export default function ProjectGallery({
   }
 
   function card(p: ProjectSummary) {
+    const isPinned = pins.has(p.name);
     return (
       // A div rather than a <button>: the card holds its own controls, and
       // a button inside a button is invalid. It carries the button role and
@@ -230,12 +278,12 @@ export default function ProjectGallery({
         key={p.name} className={p.archived ? "card archived" : "card"}
         role="button" tabIndex={0}
         aria-label={p.name}
-        onClick={() => renaming !== p.name && onOpen(p.name)}
+        onClick={() => renaming !== p.name && open(p.name)}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;   // a control inside it
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();                          // Space scrolls
-          if (renaming !== p.name) onOpen(p.name);
+          if (renaming !== p.name) open(p.name);
         }}
       >
         <div className="card-thumb">
@@ -275,6 +323,13 @@ export default function ProjectGallery({
               onDoubleClick={(e) => { e.stopPropagation(); startRename(p.name); }}
             >{p.name}</span>
           )}
+          <button
+            className={isPinned ? "card-pin on" : "card-pin"} data-testid="card-pin"
+            aria-pressed={isPinned}
+            aria-label={t(isPinned ? "card_unpin" : "card_pin", { name: p.name })}
+            title={t(isPinned ? "card_unpin" : "card_pin", { name: p.name })}
+            onClick={(e) => { e.stopPropagation(); togglePin(p.name); }}
+          >{isPinned ? "★" : "☆"}</button>
           <CardMenu
             label={t("card_actions", { name: p.name })}
             disabled={copying === p.name || renaming === p.name}
@@ -315,6 +370,8 @@ export default function ProjectGallery({
             last touched, and which board it is. The part count is gone —
             "47 parts" is mostly posts and holders, and said nothing about
             the setup that the render doesn't say better. */}
+        {/* On its own line, so a long folder name never squeezes out the editor. */}
+        {showFolderOnCard && p.folder && <div className="card-folder">{p.folder}</div>}
         <div className="card-foot">
           {copying === p.name ? (
             t("duplicating")
@@ -341,144 +398,174 @@ export default function ProjectGallery({
     );
   }
 
+  // One entry of the sidebar. aria-current marks the view on screen.
+  const navItem = (key: string, label: string, n?: number, testId?: string) => (
+    <button
+      key={key} className={!searching && shown === key ? "side-item on" : "side-item"}
+      aria-current={!searching && shown === key ? "page" : undefined}
+      data-testid={testId}
+      onClick={() => { setView(key); setQuery(""); }}
+    >
+      <span className="side-label">{label}</span>
+      {n !== undefined && <span className="side-n">{n}</span>}
+    </button>
+  );
+
+  const cards = (list: ProjectSummary[]) => <div className="cards">{list.map(card)}</div>;
+
   return (
     <div className="gallery">
-      <div className="gallery-head">
-        <div>
-          <h1>{t("gallery_title")}</h1>
-          <p>{t("gallery_subtitle")}</p>
-        </div>
-        <VersionLabel />
-      </div>
+      <nav className="gallery-side" aria-label={t("gallery_nav")}>
+        {/* One fixed place to start a bench, however long the list grows —
+            not a tile after the last card, which drifts out of sight. */}
+        <button
+          className="primary side-new" data-testid="new-project"
+          disabled={busy} onClick={() => setShowNew(true)}
+        >＋ {t("new_project_tile")}</button>
+        {navItem(HOME, t("gallery_home"), undefined, "nav-home")}
+        {navItem(ALL, t("folder_all"), liveCount, "nav-all")}
+        {folders.length > 0 && <div className="side-head">{t("folder_tabs")}</div>}
+        {folders.map((f) => navItem(FOLDER + f.name, f.name, f.n))}
+        {archivedCount > 0 && (
+          <>
+            <div className="side-gap" />
+            {navItem(ARCHIVE, t("gallery_archive"), archivedCount, "nav-archive")}
+          </>
+        )}
+        <div className="side-foot"><VersionLabel /></div>
+      </nav>
 
-      {showNew && (
-        <div className="newform" ref={newFormRef}>
+      <main className="gallery-main">
+        <div className="gallery-find">
           <input
-            autoFocus placeholder={t("name_placeholder")}
-            value={name} onChange={(e) => setName(e.target.value)}
+            ref={searchRef} type="search" className="gallery-search"
+            data-testid="gallery-search"
+            placeholder={t("gallery_search")} aria-label={t("gallery_search")}
+            value={query} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
-              if (e.key === "Escape") closeNewForm();
+              if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); }
             }}
           />
-          <select
-            value={template} data-testid="new-template"
-            onChange={(e) => { setTemplate(e.target.value); setTemplateTouched(true); }}
-          >
-            {templates.map((tp) => (
-              <option key={tp.key} value={tp.key}>{templateLabel(tp)}</option>
-            ))}
-          </select>
-          {template === FROM_LASER && (
-            <>
-              <select
-                value={laser || lasers[0]?.asset || ""} data-testid="new-laser"
-                aria-label={t("new_laser")} title={t("new_laser")}
-                onChange={(e) => setLaser(e.target.value)}
-              >
-                {lasers.map((l) => (
-                  <option key={l.asset} value={l.asset}>{laserLabel(l)}</option>
-                ))}
-              </select>
-              <label className="beam-height">
-                {t("beam_height")}
-                <input
-                  type="number" min={10} max={300} step={1}
-                  value={beamHeight} data-testid="new-beam-height"
-                  onChange={(e) => setBeamHeight(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submit()}
-                />
-                mm
-              </label>
-            </>
-          )}
-          {/* Not before the templates arrive: until then the choice is a
-              placeholder "blank", and a quick click would silently make an
-              empty board instead of the laser start. */}
-          <button className="primary" disabled={busy || templates.length === 0} onClick={submit}>
-            {busy ? t("creating") : t("create")}
-          </button>
-          <button data-testid="new-cancel" disabled={busy} onClick={closeNewForm}>
-            {t("cancel")}
-          </button>
-          {err && <span className="err">{err}</span>}
-        </div>
-      )}
-
-      {err && !showNew && <div className="err">{err}</div>}
-
-      {showTabs && (
-        <div className="folder-tabs" role="tablist" aria-label={t("folder_tabs")}>
-          <button
-            role="tab" aria-selected={!tab}
-            className={tab ? "folder-tab" : "folder-tab on"}
-            onClick={() => setTab("")}
-          >
-            {t("folder_all")}
-          </button>
-          {folders.map((f) => (
-            <button
-              key={f} role="tab" aria-selected={f === tab}
-              className={f === tab ? "folder-tab on" : "folder-tab"}
-              onClick={() => setTab(f)}
+          <label className="find-sort">
+            {t("gallery_sort")}
+            <select
+              value={sort} data-testid="gallery-sort"
+              onChange={(e) => setSort(e.target.value as GallerySort)}
             >
-              {f}
-            </button>
-          ))}
+              <option value="edited">{t("sort_edited")}</option>
+              <option value="name">{t("sort_name")}</option>
+              <option value="parts">{t("sort_parts")}</option>
+            </select>
+          </label>
         </div>
-      )}
 
-      {sections.map((s, i) => (
-        <section key={s.key} className="folder-section">
-          {s.label && <h2 className="folder-head">{s.label}</h2>}
-          <div className="cards">
-            {s.items.map(card)}
-            {/* The way to a new bench sits where the next bench will appear,
-                at the end of the list — not only up in the corner. */}
-            {i === sections.length - 1 && !showNew && (
-              <button
-                className="card-new" data-testid="new-project-tile"
-                onClick={openNewForm}
-              >
-                <span className="card-new-plus" aria-hidden>＋</span>
-                <span className="card-new-label">{t("new_project_tile")}</span>
-              </button>
+        <h1 className="view-title" data-testid="view-title">{viewTitle}</h1>
+        {err && !showNew && <div className="err">{err}</div>}
+
+        {!searching && shown === HOME ? (
+          <>
+            {pinned.length > 0 && (
+              <section className="view-section" data-testid="gallery-pinned">
+                <h2 className="folder-head">{t("gallery_pinned")}</h2>
+                {cards(pinned)}
+              </section>
             )}
+            {recent.length > 0 && (
+              <section className="view-section" data-testid="gallery-recent">
+                <h2 className="folder-head">{t("gallery_recent")}</h2>
+                {cards(recent)}
+              </section>
+            )}
+            <button className="link-btn" onClick={() => setView(ALL)}>
+              {t("gallery_see_all", { n: liveCount })} →
+            </button>
+          </>
+        ) : grid.length ? (
+          cards(grid)
+        ) : (
+          <div className="muted empty-view" data-testid={searching ? "gallery-no-match" : undefined}>
+            {searching ? t("gallery_no_match", { q: query.trim() })
+              : projects.length === 0 ? t("no_projects") : t("folder_empty")}
           </div>
-        </section>
-      ))}
+        )}
+      </main>
 
-      {live.length === 0 && (
-        <div className="muted" style={{ padding: 20 }}>
-          {projects.length === 0 ? t("no_projects") : t("folder_empty")}
-        </div>
-      )}
-
-      {archived.length > 0 && (
-        <section className="archive-drawer">
-          <button
-            className="archive-toggle"
-            aria-expanded={archiveOpen}
-            onClick={() => setArchiveOpen((o) => !o)}
+      {showNew && (
+        // The backdrop closes on click; the panel stops clicks reaching it.
+        <div className="modal-back" onClick={() => !busy && closeNewForm()}>
+          <div
+            className="newform" role="dialog" aria-modal="true"
+            aria-label={t("new_project_tile")} onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.key === "Escape" && !busy && closeNewForm()}
           >
-            {archiveOpen ? "▾" : "▸"} {t("archive_n", { n: archived.length })}
-          </button>
-          {archiveOpen && <div className="cards">{archived.map(card)}</div>}
-        </section>
+            <h2>{t("new_project_tile")}</h2>
+            {currentFolder && (
+              <div className="muted">{t("new_in_folder", { folder: currentFolder })}</div>
+            )}
+            <input
+              autoFocus placeholder={t("name_placeholder")}
+              value={name} onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && submit()}
+            />
+            <select
+              value={template} data-testid="new-template"
+              onChange={(e) => { setTemplate(e.target.value); setTemplateTouched(true); }}
+            >
+              {templates.map((tp) => (
+                <option key={tp.key} value={tp.key}>{templateLabel(tp)}</option>
+              ))}
+            </select>
+            {template === FROM_LASER && (
+              <>
+                <select
+                  value={laser || lasers[0]?.asset || ""} data-testid="new-laser"
+                  aria-label={t("new_laser")} title={t("new_laser")}
+                  onChange={(e) => setLaser(e.target.value)}
+                >
+                  {lasers.map((l) => (
+                    <option key={l.asset} value={l.asset}>{laserLabel(l)}</option>
+                  ))}
+                </select>
+                <label className="beam-height">
+                  {t("beam_height")}
+                  <input
+                    type="number" min={10} max={300} step={1}
+                    value={beamHeight} data-testid="new-beam-height"
+                    onChange={(e) => setBeamHeight(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && submit()}
+                  />
+                  mm
+                </label>
+              </>
+            )}
+            {err && <span className="err">{err}</span>}
+            <div className="newform-actions">
+              <button data-testid="new-cancel" disabled={busy} onClick={closeNewForm}>
+                {t("cancel")}
+              </button>
+              {/* Not before the templates arrive: until then the choice is a
+                  placeholder "blank", and a quick click would silently make an
+                  empty board instead of the laser start. */}
+              <button className="primary" disabled={busy || templates.length === 0} onClick={submit}>
+                {busy ? t("creating") : t("create")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {filing && (
         <FolderPicker
           project={filing.name}
           current={filing.folder ?? ""}
-          folders={folders}
+          folders={folderNames}
           onClose={() => setFiling(null)}
           onPick={(folder) => {
             const target = filing.name;
             setFiling(null);
             // Land on the folder the project just went into, so the card is
             // still on screen afterwards rather than filed out of view.
-            if (folder && tab && folder !== tab) setTab(folder);
+            if (folder && currentFolder && folder !== currentFolder) setView(FOLDER + folder);
             void file(target, { folder });
           }}
         />
