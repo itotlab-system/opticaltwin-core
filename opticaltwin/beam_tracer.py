@@ -100,6 +100,14 @@ def _placement_origin(comp):
 
 def _optical_center(comp):
     """Return the active optical surface center, not the housing center."""
+    if comp.get("type") == "iris":
+        # The ring sits on the authored origin (the optical axis); only its
+        # depth comes from the housing. An iris on its own stem (IH-30) has
+        # the housing centre 25 mm below the ring.
+        x_axis = _local_axes(comp)[0]
+        return _add(_placement_origin(comp), _scale(
+            x_axis, _number(comp.get("attrs", {}).get("centerX_mm"), 0.0)
+        ))
     if comp.get("type") != "slm":
         return _center(comp)
     attrs = comp.get("attrs", {})
@@ -519,7 +527,7 @@ def _behavior(comp, hit_point):
         return "transmit"
     if component_type == "iris":
         aperture = _first_attr(attrs, ("aperture_mm",), 0.0) / 2
-        local = _local_point(comp, hit_point)
+        local = _placement_local_point(comp, hit_point)   # see _optical_center
         return "transmit" if math.hypot(local[1], local[2]) <= aperture else "block"
     if component_type == "mount":
         # Mount bounds can be asymmetric around their optical axis (notably

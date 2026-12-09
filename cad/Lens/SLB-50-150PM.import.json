@@ -1,0 +1,14 @@
+{
+  "note": "Sigma Koki SLB-50-150P plano-convex lens, Ø50 mm, f = 150 mm. The optical axis is the STEP's Y; origin is mid-thickness.",
+  "forward_axis": "+Y",
+  "origin": [
+    0,
+    -3.03,
+    0
+  ],
+  "attrs": {
+    "focalLength_mm": 150,
+    "diameter_mm": 50
+  },
+  "opacity": 0.35
+}

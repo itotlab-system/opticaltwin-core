@@ -19,12 +19,17 @@ function cardNamed(page: Page, name: string) {
   });
 }
 
-/** Start from "All projects" — the tab is remembered across page loads. */
+/** Start from "All projects" — the view is remembered across page loads. */
 async function clearTab(page: Page) {
-  await page.addInitScript(() => localStorage.removeItem("ot.galleryFolder"));
+  await page.addInitScript(() => localStorage.setItem("ot.galleryView", "all"));
 }
 
-test("a project moves into a new folder, and the folder gets a tab", async ({
+/** A folder's entry in the gallery sidebar (its name, then its count). */
+function folderNav(page: Page, folder: string) {
+  return page.getByRole("navigation").getByRole("button", { name: folder });
+}
+
+test("a project moves into a new folder, and the folder gets a sidebar entry", async ({
   page, baseURL,
 }) => {
   const project = `e2e-folder-${Date.now()}`;
@@ -44,24 +49,23 @@ test("a project moves into a new folder, and the folder gets a tab", async ({
     await page.locator(".folder-new input").fill(folder);
     await page.locator(".folder-new .primary").click();
 
-    // The tab appears, and the card now sits under the folder's heading
-    // rather than loose in the gallery.
-    const tab = page.getByRole("tab", { name: folder });
-    await expect(tab).toBeVisible();
-    const section = page.locator(".folder-section", { hasText: folder });
-    await expect(section.locator(".card-name", { hasText: project })).toBeVisible();
+    // The folder appears in the sidebar, and the card says where it lives.
+    const nav = folderNav(page, folder);
+    await expect(nav).toBeVisible();
+    await expect(cardNamed(page, project).locator(".card-folder")).toHaveText(folder);
 
-    // Its own tab shows it; another folder's view does not.
-    await tab.click();
+    // The folder's own view shows it, titled with the folder's name.
+    await nav.click();
+    await expect(page.getByTestId("view-title")).toHaveText(folder);
     await expect(cardNamed(page, project)).toBeVisible();
-    await page.getByRole("tab", { name: "All projects" }).click();
+    await page.getByTestId("nav-all").click();
     await expect(cardNamed(page, project)).toBeVisible();
   } finally {
     await page.request.post(`${api}/api/projects/${project}/remove`);
   }
 });
 
-test("the folder survives a reload, and emptying it takes the tab away", async ({
+test("the folder survives a reload, and emptying it takes its entry away", async ({
   page, baseURL,
 }) => {
   const project = `e2e-folder2-${Date.now()}`;
@@ -79,18 +83,18 @@ test("the folder survives a reload, and emptying it takes the tab away", async (
     await page.goto("/");
     await loginIfNeeded(page);
     // Filing lives in projects/<n>/project.json, so it is there on a cold load.
-    await expect(page.getByRole("tab", { name: folder })).toBeVisible();
+    await expect(folderNav(page, folder)).toBeVisible();
 
     await cardAction(page, project, "Move to folder…");
     await page.locator(".folder-opt", { hasText: "No folder" }).click();
-    await expect(page.getByRole("tab", { name: folder })).toHaveCount(0);
+    await expect(folderNav(page, folder)).toHaveCount(0);
     await expect(cardNamed(page, project)).toBeVisible();
   } finally {
     await page.request.post(`${api}/api/projects/${project}/remove`);
   }
 });
 
-test("archiving hides a project behind the drawer, and restoring brings it back", async ({
+test("archiving moves a project to the Archive view, and restoring brings it back", async ({
   page, baseURL,
 }) => {
   const project = `e2e-archive-${Date.now()}`;
@@ -106,19 +110,15 @@ test("archiving hides a project behind the drawer, and restoring brings it back"
     await expect(cardNamed(page, project)).toBeVisible();
 
     await cardAction(page, project, "Archive");
-    // Off the board: the drawer is collapsed, so the card is gone from view.
+    // Off the board: gone from All, and waiting in the Archive view.
     await expect(cardNamed(page, project)).toHaveCount(0);
-
-    const drawer = page.locator(".archive-drawer");
-    await expect(drawer).toBeVisible();
-    await drawer.locator(".archive-toggle").click();
+    await page.getByTestId("nav-archive").click();
     await expect(cardNamed(page, project)).toBeVisible();
 
     // Nothing was deleted — it comes back exactly as it was.
     await cardAction(page, project, "Restore from archive");
-    await expect(page.locator(".cards").first().locator(".card-name", {
-      hasText: project,
-    })).toBeVisible();
+    await page.getByTestId("nav-all").click();
+    await expect(cardNamed(page, project)).toBeVisible();
   } finally {
     await page.request.post(`${api}/api/projects/${project}/remove`);
   }

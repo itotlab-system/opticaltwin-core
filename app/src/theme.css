@@ -378,18 +378,65 @@ button.ghost { background: transparent; }
 .danger { color: var(--danger); border-color: transparent; background: transparent; }
 .danger:hover { border-color: var(--danger); }
 /* ---- project gallery (landing) ---- */
-.gallery { flex: 1; overflow-y: auto; padding: 36px 48px; }
-.gallery-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-.gallery-head h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
-.gallery-head p { margin: 0; color: var(--muted); font-size: 13px; }
+/* ---- project gallery: a sidebar of views and one pane ---- */
+/* The pane scrolls on its own; the sidebar, and its "+ New project", stay put
+   however many projects there are. */
+.gallery { flex: 1; display: flex; min-height: 0; }
+.gallery-side {
+  flex: 0 0 220px; display: flex; flex-direction: column; gap: 2px;
+  padding: 24px 12px; border-right: 1px solid var(--line); overflow-y: auto;
+}
+.side-new { margin: 0 4px 16px; padding: 9px 12px; font-size: 14px; }
+.side-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: transparent; border: none; border-radius: 6px; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: 13px; text-align: left; padding: 7px 10px;
+}
+.side-item:hover { color: var(--text); background: var(--panel-2); }
+.side-item.on { color: var(--text); background: var(--panel-2); font-weight: 600; }
+.side-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-n { flex: 0 0 auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.side-head {
+  margin: 18px 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.side-gap { height: 14px; }
+.side-foot { margin-top: auto; padding: 12px 10px 0; }
+.gallery-main { flex: 1; min-width: 0; overflow-y: auto; padding: 28px 40px; }
+.view-title { margin: 0 0 18px; font-size: 20px; font-weight: 700; }
+.view-section + .view-section { margin-top: 28px; }
+.empty-view { padding: 20px 0; }
+.link-btn {
+  margin-top: 24px; background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--accent); font: inherit; font-size: 13px;
+}
+.link-btn:hover { text-decoration: underline; }
+/* Narrow screens: the sidebar becomes one scrolling row above the pane. */
+@media (max-width: 760px) {
+  .gallery { flex-direction: column; }
+  .gallery-side {
+    flex: 0 0 auto; flex-direction: row; align-items: center; overflow-x: auto;
+    padding: 10px 12px; border-right: none; border-bottom: 1px solid var(--line);
+  }
+  .side-new { margin: 0 8px 0 0; white-space: nowrap; }
+  .side-item { width: auto; white-space: nowrap; }
+  .side-head, .side-gap, .side-foot { display: none; }
+  .gallery-main { padding: 20px; }
+}
 button.big { padding: 10px 16px; font-size: 14px; }
-.newform { display: flex; gap: 10px; align-items: center; background: var(--panel-2);
-  border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 24px; }
-.newform input { flex: 1; }
+/* The new-project dialog: over the page, so starting a bench never pushes the
+   cards about. */
+.newform {
+  width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .4);
+}
+.newform h2 { margin: 0; font-size: 16px; }
 .newform .err { color: var(--danger); font-size: 12px; }
 .newform .beam-height { display: flex; align-items: center; gap: 6px; white-space: nowrap;
   font-size: 12px; color: var(--muted); }
 .newform .beam-height input { flex: 0 0 64px; width: 64px; }
+.newform-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
 .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
   padding: 14px; cursor: pointer; transition: border-color .15s, transform .1s;
@@ -470,36 +517,42 @@ button.big { padding: 10px 16px; font-size: 14px; }
 }
 .muted { color: var(--muted); font-size: 13px; }
 
-/* ---- gallery filing: folder tabs, sections, archive drawer ---- */
-/* A folder is a label a project carries, not a directory (PROJECT_META_FILE in
-   server.py). None of this appears until some project is actually filed. */
-.folder-tabs {
-  display: flex; flex-wrap: wrap; gap: 4px;
-  border-bottom: 1px solid var(--line); margin-bottom: 20px;
+/* ---- gallery finding: search, sort, pins ---- */
+.gallery-find {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px;
 }
-.folder-tab {
-  background: transparent; border: none; border-bottom: 2px solid transparent;
-  border-radius: 0; color: var(--muted); padding: 8px 12px; font-size: 13px;
-  margin-bottom: -1px; cursor: pointer; max-width: 240px;
+.gallery-search {
+  flex: 1 1 260px; max-width: 420px; padding: 8px 12px; font-size: 14px;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+.gallery-search:focus { outline: none; border-color: var(--accent); }
+.find-sort { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }
+/* Quiet like the "⋯" until the card is pointed at — but a pinned star always
+   shows, because it is the reason the card sits where it does. */
+.card-pin {
+  flex: 0 0 auto; background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 4px;
+  opacity: 0; transition: opacity .12s, color .12s;
+}
+.card:hover .card-pin, .card:focus-within .card-pin, .card-pin.on { opacity: 1; }
+.card-pin:hover { color: var(--text); }
+.card-pin.on { color: var(--accent); }
+@media (hover: none) { .card-pin { opacity: 1; } }
+.card-folder {
+  margin-top: 4px; font-size: 12px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.folder-tab:hover { color: var(--text); }
-.folder-tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-.folder-section + .folder-section { margin-top: 28px; }
+.card-folder::before { content: "▸ "; }
+
 .folder-head {
   margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted);
   letter-spacing: .02em;
 }
 /* An archived card still shows its bench — it is put away, not hidden — but
-   sits back so it never competes with the live ones when the drawer is open. */
+   sits back so it never competes with live ones in a search. */
 .card.archived { opacity: .62; }
 .card.archived:hover { opacity: 1; }
-.archive-drawer { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 14px; }
-.archive-toggle {
-  background: transparent; border: none; color: var(--muted);
-  font-size: 13px; padding: 4px 0; margin-bottom: 12px; cursor: pointer;
-}
-.archive-toggle:hover { color: var(--text); }
 
 /* ---- "move to folder" dialog ---- */
 .modal-back {
@@ -1359,16 +1412,6 @@ button.big { padding: 10px 16px; font-size: 14px; }
 .fold-target:hover { background: #3b5bdb; color: #fff; }
 .fold-target.current { border-color: #4ade80; color: #bbf7d0; cursor: default; opacity: 0.85; }
 
-/* The "+ New project" tile at the end of the gallery grid. */
-/* Its own class, not .card: it is not a project, and anything counting the
-   project cards (or their pictures) must not count it. */
-.card-new { display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; min-height: 200px; padding: 14px; border-radius: 12px; cursor: pointer;
-  background: transparent; border: 2px dashed var(--line); color: var(--muted); font: inherit;
-  transition: border-color .15s, color .15s; }
-.card-new:hover { border-color: var(--accent); color: var(--text); }
-.card-new-plus { font-size: 40px; line-height: 1; }
-.card-new-label { font-size: 14px; font-weight: 600; }
 
 /* ---- Build from a photo (PhotoBuilder.tsx) ---- */
 .photo-builder { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column;

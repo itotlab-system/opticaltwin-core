@@ -1,0 +1,20 @@
+{
+  "note": "OptoSigma IH-30 iris holder on its 12 mm stem, matte black anodized on the bench (its STEP is plain silver). An iris, not a mount, so the beam splits at it and the legs either side can be shaped on their own; aperture_mm 30 = its full opening. The ring axis is the STEP's X at Z = 84.5; origin is the ring centre, roll -90 stands the stem downward.",
+  "forward_axis": "+X",
+  "origin": [
+    4.7,
+    0,
+    84.5
+  ],
+  "attrs": {
+    "aperture_mm": 30
+  },
+  "roll_deg": -90,
+  "ignore_step_colors": true,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "metalness": 0
+}
