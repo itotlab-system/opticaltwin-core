@@ -143,6 +143,7 @@ export interface FigureCallout {
   fontPx?: number;
   lineColor?: string;   // "#rrggbb"
   boxColor?: string;    // "#rrggbb" or "none" (transparent box)
+  noLeader?: boolean;   // text only, no line to the part (the journal look)
   hidden?: boolean;
 }
 
@@ -215,7 +216,12 @@ export interface ComponentUpdate {
 }
 
 export interface ProjectSummary {
+  // The project's folder under projects/ — its URL and the key every
+  // per-project setting uses. ASCII, fixed when the project is created.
   name: string;
+  // What people read: the name as typed, Japanese included. Falls back to
+  // `name` on the server, so it is always set. Rename changes only this.
+  title: string;
   components: number;
   types: string[];
   // Layer mtime (epoch seconds). The gallery keys its cached bench thumbnail on

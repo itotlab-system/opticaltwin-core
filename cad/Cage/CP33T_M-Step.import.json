@@ -1,0 +1,7 @@
+{
+  "note": "30 mm cage plate (SM1 thread) whose bore runs along the STEP's own Z, like CP32/M. Bore radius measured off the CAD.",
+  "forward_axis": "+Z",
+  "attrs": {
+    "beamApertureRadius_mm": 11.4
+  }
+}

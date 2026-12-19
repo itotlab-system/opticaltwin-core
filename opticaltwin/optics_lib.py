@@ -25,6 +25,7 @@ cage, typical cube/stage sizes). Refine with real part numbers later.
 """
 
 import json
+import math
 import os
 from pxr import Usd, UsdGeom, Sdf, Gf
 
@@ -62,13 +63,17 @@ _I = Sdf.ValueTypeNames.Int
 # ==========================================================================
 
 def make_lens(path, diameter_mm=INCH, thickness_mm=5.0, focal_length_mm=100.0,
-              color=(0.4, 0.7, 1.0)):
+              color=(0.4, 0.7, 1.0), opacity=None, source=""):
     stage, root = _new_asset_stage(path, "Lens")
+    if source:
+        stage.GetRootLayer().documentation = source
     cyl = UsdGeom.Cylinder.Define(stage, "/Lens/Body")
     cyl.CreateRadiusAttr(diameter_mm / 2.0)
     cyl.CreateHeightAttr(thickness_mm)
     cyl.CreateAxisAttr(UsdGeom.Tokens.x)        # face perpendicular to +X beam
     cyl.CreateDisplayColorAttr([color])
+    if opacity is not None:                     # drawn as glass by the client
+        cyl.CreateDisplayOpacityAttr([opacity])
     _attr(root, "type", "lens", _T)
     _attr(root, "diameter_mm", diameter_mm, _F)
     _attr(root, "focalLength_mm", focal_length_mm, _F)
@@ -206,6 +211,64 @@ def make_camera(path, body_mm=(60.0, 126.0, 96.0)):
     stage.GetRootLayer().Save()
 
 
+NET_BLUE = (0.02, 0.42, 0.78)
+ALUMINIUM = (0.74, 0.75, 0.77)
+
+
+def make_board_camera(path, body_mm=34.0, front_cap_mm=8.0, band_mm=22.0,
+                      rear_cap_mm=12.0, ring_d_mm=30.0, ring_l_mm=10.0,
+                      source=""):
+    """Small USB board-level camera in the NET iCube style: a square body with
+    blue front and rear caps around a bare aluminium band, and a black C-mount
+    ring on the front. The ring (the lens side) faces -X, like make_camera, so
+    the incoming beam ends on it. Origin is the centre of the body.
+    """
+    stage, root = _new_asset_stage(path, "Camera")
+    if source:
+        stage.GetRootLayer().documentation = source
+    length = front_cap_mm + band_mm + rear_cap_mm
+    front = -length / 2.0
+    for name, start, size, color in (
+            ("FrontCap", front, front_cap_mm, NET_BLUE),
+            ("Band", front + front_cap_mm, band_mm, ALUMINIUM),
+            ("RearCap", front + front_cap_mm + band_mm, rear_cap_mm, NET_BLUE)):
+        _box(stage, f"/Camera/{name}", (start + size / 2.0, 0, 0),
+             (size, body_mm, body_mm), color=color)
+    _cylinder(stage, "/Camera/CMountRing", (front - ring_l_mm / 2.0, 0, 0),
+              ring_d_mm / 2.0, ring_l_mm, axis="X", color=ANODISED_BLACK)
+    _attr(root, "type", "camera", _T)
+    _attr(root, "metalness", METALNESS, _F)
+    _attr(root, "roughness", 0.35, _F)
+    stage.GetRootLayer().Save()
+
+
+BRASS = (0.78, 0.57, 0.24)
+
+
+def make_diode_laser_module(path, diameter_mm=12.0, length_mm=45.0,
+                            wavelength_nm=532.0, source=""):
+    """Bare brass diode-laser module: a plain tube with a small lens cap on the
+    front and the lead out of the back. Emits along +X; origin is the middle
+    of the tube, so the output face is `length_mm / 2` ahead of it.
+    """
+    stage, root = _new_asset_stage(path, "Laser")
+    if source:
+        stage.GetRootLayer().documentation = source
+    r, half = diameter_mm / 2.0, length_mm / 2.0
+    _cylinder(stage, "/Laser/Body", (0, 0, 0), r, length_mm, axis="X",
+              color=BRASS)
+    _cylinder(stage, "/Laser/LensCap", (half - 1.0, 0, 0), r * 0.55, 2.0,
+              axis="X", color=(0.03, 0.03, 0.035))
+    _cylinder(stage, "/Laser/Cable", (-half - 15.0, 0, 0), 1.6, 30.0,
+              axis="X", color=(0.03, 0.03, 0.035))
+    _attr(root, "type", "laser", _T)
+    _attr(root, "wavelength_nm", wavelength_nm, _F)
+    _attr(root, "emissionOffset_mm", half, _F)
+    _attr(root, "metalness", METALNESS, _F)
+    _attr(root, "roughness", 0.3, _F)
+    stage.GetRootLayer().Save()
+
+
 def make_detector(path, width_mm=12.0, height_mm=12.0, thickness_mm=2.0):
     """Flat sensor panel (e.g. photodiode/power meter head). Face is +X."""
     stage, root = _new_asset_stage(path, "Detector")
@@ -237,6 +300,174 @@ def make_laser(path, body_mm=(80.0, 40.0, 40.0), wavelength_nm=532.0):
     out.CreateDisplayColorAttr([(0.1, 0.9, 0.2)])
     _attr(root, "type", "laser", _T)
     _attr(root, "wavelength_nm", wavelength_nm, _F)
+    stage.GetRootLayer().Save()
+
+
+# --------------------------------------------------------------------------
+# Stand-ins built from a vendor's 2D drawing, for parts with no 3D CAD.
+# Outline dimensions come from the drawing; the detail is left out.
+# --------------------------------------------------------------------------
+
+# The catalogue's two finishes, as the CAD parts carry them: black anodised
+# aluminium and bright steel (posts, rods), both drawn metallic.
+ANODISED_BLACK = (0.051269, 0.051269, 0.051269)
+STEEL = (0.527115, 0.527115, 0.527115)
+METALNESS, ROUGHNESS = 0.9, 0.08
+
+
+def _box(stage, path, centre, size, color=ANODISED_BLACK, rotate_z=0.0,
+         rotate_x=0.0):
+    box = UsdGeom.Cube.Define(stage, path)
+    box.CreateSizeAttr(1.0)
+    xf = UsdGeom.Xformable(box)
+    xf.AddTranslateOp().Set(Gf.Vec3d(*centre))
+    if rotate_x:
+        xf.AddRotateXOp().Set(rotate_x)
+    if rotate_z:
+        xf.AddRotateZOp().Set(rotate_z)
+    xf.AddScaleOp().Set(Gf.Vec3f(*size))
+    box.CreateDisplayColorAttr([color])
+
+
+def _cylinder(stage, path, centre, radius, height, axis="Z", color=STEEL):
+    cyl = UsdGeom.Cylinder.Define(stage, path)
+    cyl.CreateRadiusAttr(radius)
+    cyl.CreateHeightAttr(height)
+    cyl.CreateAxisAttr(axis)
+    UsdGeom.Xformable(cyl).AddTranslateOp().Set(Gf.Vec3d(*centre))
+    cyl.CreateDisplayColorAttr([color])
+
+
+def _standin_stage(path, source):
+    stage, root = _new_asset_stage(path, "Mount")
+    if source:
+        stage.GetRootLayer().documentation = source
+    _attr(root, "type", "mount", _T)
+    _attr(root, "metalness", METALNESS, _F)
+    _attr(root, "roughness", ROUGHNESS, _F)
+    return stage, root
+
+
+def make_rod_prism_holder(path, plate_mm=58.0, plate_t_mm=10.0,
+                          rod_offset_mm=20.0, rod_h_mm=59.0, post_l_mm=62.0,
+                          prism_mm=INCH, source=""):
+    """Prism holder: a square plate on a Ø12 post, with a corner rod carrying
+    an arm whose screw presses the prism down (Suruga Seiki F60 style).
+
+    Origin is the centre of the plate's top face, where the prism stands; a
+    prism of `prism_mm` therefore has its centre `prism_mm / 2` above it.
+    """
+    stage, root = _standin_stage(path, source)
+    half = plate_t_mm / 2.0
+    _box(stage, "/Mount/Plate", (0, 0, -half), (plate_mm, plate_mm, plate_t_mm))
+    _cylinder(stage, "/Mount/Post", (0, 0, -plate_t_mm - post_l_mm / 2.0),
+              6.0, post_l_mm)
+    r = rod_offset_mm
+    _cylinder(stage, "/Mount/Rod", (-r, r, rod_h_mm / 2.0), 3.0, rod_h_mm)
+    arm_z = prism_mm + 14.0
+    arm_len = r * math.sqrt(2.0) + 8.0
+    _box(stage, "/Mount/Arm", (-r / 2.0, r / 2.0, arm_z), (arm_len, 10.0, 10.0),
+         rotate_z=-45.0)
+    screw_l = arm_z - prism_mm + 8.0
+    _cylinder(stage, "/Mount/Screw", (0, 0, prism_mm + screw_l / 2.0), 2.5,
+              screw_l)
+    _cylinder(stage, "/Mount/Knob", (0, 0, prism_mm + screw_l + 2.5), 6.0, 5.0)
+    _attr(root, "beamApertureRadius_mm", plate_mm / 2.0, _F)
+    stage.GetRootLayer().Save()
+
+
+# Suruga Seiki F44-80 slide lens holder, from its drawing. A round optic rests
+# in a shallow V cut into the base; a bar sliding down two rods presses a pad
+# onto it. Its pieces are also written as separate parts (base, rod, bar) so a
+# bench can place them one by one and move the bar to the optic it clamps.
+F44 = dict(width=126.0, thickness=13.0, base_h=25.0, bar_h=15.0,
+           rod_pitch=109.0, rod_h=112.0, rod_r=4.0, post_l=69.0,
+           v_depth=14.5, v_slope_deg=24.0, max_diameter=80.0)
+
+
+def _f44_base(stage, prefix, top_z):
+    """Base with its V, and the Ø12 post under it; `top_z` is its top face."""
+    d = F44
+    slope = math.radians(d["v_slope_deg"])
+    v_bottom = top_z - d["v_depth"]
+    half_w = d["width"] / 2.0
+    v_half = d["v_depth"] / math.tan(slope)
+    low_h = d["base_h"] - d["v_depth"]
+    _box(stage, f"{prefix}/Base", (0, 0, v_bottom - low_h / 2.0),
+         (d["thickness"], d["width"], low_h))
+    side_w = half_w - v_half
+    for i, sign in enumerate((-1, 1)):
+        _box(stage, f"{prefix}/BaseSide{i}",
+             (0, sign * (v_half + side_w / 2.0), v_bottom + d["v_depth"] / 2.0),
+             (d["thickness"], side_w, d["v_depth"]))
+        _box(stage, f"{prefix}/VFace{i}",
+             (0, sign * v_half / 2.0, v_bottom + d["v_depth"] / 2.0 - 1.5),
+             (d["thickness"], v_half / math.cos(slope), 3.0),
+             rotate_x=sign * d["v_slope_deg"])
+    post_top = top_z - d["base_h"]
+    _cylinder(stage, f"{prefix}/Post", (0, 0, post_top - d["post_l"] / 2.0), 6.0,
+              d["post_l"])
+
+
+def _f44_rod(stage, path, y, bottom_z):
+    _cylinder(stage, path, (0, y, bottom_z + F44["rod_h"] / 2.0), F44["rod_r"],
+              F44["rod_h"])
+
+
+def _f44_bar(stage, prefix, pad_bottom_z):
+    """Pad, the bar it hangs from and the bar's knob; `pad_bottom_z` is where
+    the pad meets the optic."""
+    d = F44
+    _box(stage, f"{prefix}/Pad", (0, 0, pad_bottom_z + 8.0), (d["thickness"], 30.0, 16.0))
+    bar_z = pad_bottom_z + 9.0 + d["bar_h"] / 2.0
+    _box(stage, f"{prefix}/Bar", (0, 0, bar_z), (d["thickness"], d["width"], d["bar_h"]))
+    bar_top = bar_z + d["bar_h"] / 2.0
+    _cylinder(stage, f"{prefix}/Screw", (0, 0, bar_top + 2.0), 3.0, 4.0)
+    _cylinder(stage, f"{prefix}/Knob", (0, 0, bar_top + 7.0), 10.0, 6.0,
+              color=ANODISED_BLACK)
+
+
+def f44_clamp_heights(clamp_diameter_mm):
+    """Base top and pad bottom, relative to the centre of the optic clamped."""
+    r = clamp_diameter_mm / 2.0
+    v_bottom = -r / math.cos(math.radians(F44["v_slope_deg"]))
+    return v_bottom + F44["v_depth"], r
+
+
+def make_slide_lens_holder(path, clamp_diameter_mm=None, source=""):
+    """The whole F44-80, set up for an optic of `clamp_diameter_mm` (default:
+    the largest it takes). Origin is that optic's centre."""
+    stage, root = _standin_stage(path, source)
+    d = clamp_diameter_mm or F44["max_diameter"]
+    base_top, pad_bottom = f44_clamp_heights(d)
+    _f44_base(stage, "/Mount", base_top)
+    for i, y in enumerate((-F44["rod_pitch"] / 2.0, F44["rod_pitch"] / 2.0)):
+        _f44_rod(stage, f"/Mount/Rod{i}", y, base_top)
+    _f44_bar(stage, "/Mount", pad_bottom)
+    _attr(root, "beamApertureRadius_mm", d / 2.0, _F)
+    stage.GetRootLayer().Save()
+
+
+def make_slide_holder_base(path, source=""):
+    """F44-80 base and post on their own. Origin: centre of the base's top."""
+    stage, root = _standin_stage(path, source)
+    _f44_base(stage, "/Mount", 0.0)
+    _attr(root, "beamApertureRadius_mm", F44["max_diameter"] / 2.0, _F)
+    stage.GetRootLayer().Save()
+
+
+def make_slide_holder_rod(path, source=""):
+    """One F44-80 rod. Origin: its bottom, where it stands in the base."""
+    stage, _ = _standin_stage(path, source)
+    _f44_rod(stage, "/Mount/Rod", 0.0, 0.0)
+    stage.GetRootLayer().Save()
+
+
+def make_slide_holder_bar(path, source=""):
+    """F44-80 sliding bar with pad and knob. Origin: the pad's underside."""
+    stage, root = _standin_stage(path, source)
+    _f44_bar(stage, "/Mount", 0.0)
+    _attr(root, "beamApertureRadius_mm", F44["max_diameter"] / 2.0, _F)
     stage.GetRootLayer().Save()
 
 

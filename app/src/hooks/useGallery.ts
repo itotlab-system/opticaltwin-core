@@ -1,20 +1,15 @@
 import { useState } from "react";
 import { api } from "../api";
-import { readClipboard, writeClipboard } from "../clipboard";
 import { moveViewportBg } from "../settings";
 import type { LaserOption, NewProjectStart, ProjectSummary, Template } from "../types";
 
 // The project gallery: its list, and the actions on a card.
 export function useGallery({
   t,
-  current,
-  setCurrent,
   openProject,
   openPhotoBuilder,
 }: {
   t: (key: string, vars?: Record<string, string | number>) => string;
-  current: string | null;
-  setCurrent: (name: string | null) => void;
   openProject: (name: string) => void;
   openPhotoBuilder: () => void;
 }) {
@@ -45,7 +40,8 @@ export function useGallery({
   }
 
   async function deleteProject(name: string) {
-    if (!confirm(t("delete_confirm", { name }))) return;
+    const title = projects.find((p) => p.name === name)?.title ?? name;
+    if (!confirm(t("delete_confirm", { name: title }))) return;
     await api.removeProject(name);
     moveViewportBg(name, null);
     await refreshGallery();
@@ -69,14 +65,11 @@ export function useGallery({
     await refreshGallery();
   }
 
+  // Changes the name the card shows. The folder — and so the URL, the
+  // clipboard, the viewport background and pins keyed on it — stays.
   async function renameProject(name: string, newName: string) {
-    const r = await api.renameProject(name, newName);
-    moveViewportBg(name, r.name);
+    await api.renameProject(name, newName);
     await refreshGallery();
-    // A pending copy still points at the old folder; follow it across.
-    const clip = readClipboard();
-    if (clip?.project === name) writeClipboard({ ...clip, project: r.name });
-    if (current === name) setCurrent(r.name);
   }
 
   return {

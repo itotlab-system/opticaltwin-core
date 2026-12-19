@@ -1,7 +1,7 @@
 import unittest
 import os
 
-from opticaltwin import beam_tracer
+from opticaltwin import beam_first, beam_tracer
 from backend import payload
 from backend import config
 from pxr import Gf, Usd, UsdGeom
@@ -33,6 +33,23 @@ class BeamTracerTests(unittest.TestCase):
         segments = beam_tracer.trace_lasers([laser])
 
         self.assertEqual(segments[0]["pts"][0], [110.0, 18.0, 34.0])
+
+    def test_part_built_from_cylinders_stops_the_beam(self):
+        # A stand-in built from cylinder primitives (a brass laser
+        # module look-alike) was invisible to the tracer: only cube primitives
+        # were hit, so light returning down the bench passed through the laser.
+        source = component("Laser", "laser", 0)
+        source["physics"] = {"emissionOffset_mm": 0}
+        tube = component("Brass", "laser", 100, laserOn=False)
+        tube["primitives"] = [{
+            "kind": "cylinder", "axis": "X", "radius": 6.0, "height": 45.0,
+            "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        }]
+        segments = beam_tracer.trace_lasers([source, tube])
+
+        self.assertEqual(len(segments), 1)
+        self.assertEqual(segments[0]["to"], "Brass")
+        self.assertAlmostEqual(segments[0]["pts"][1][0], 100 - 22.5, places=6)
 
     def test_y_rotation_tilts_laser_and_keeps_legacy_z_rotation(self):
         tilted = beam_tracer.trace_lasers([
@@ -458,6 +475,43 @@ class RealComponentIntegrationTests(unittest.TestCase):
             [0.5, 0.5],
         )
         self.assertLess(segments[2]["pts"][1][1], 0)
+
+    def test_rotated_pbs251_splits_the_outgoing_and_return_beams(self):
+        # With the visible diagonal in the XY plane, the old tracer treated
+        # both rays as parallel to the interface and missed the cube entirely.
+        splitter, = self._placed_components([
+            ("PBS", "Beam Splitter/PBS251-Step", 0, 0, 0),
+        ])
+        splitter.update(rotX=90, rotZ=90)
+        for x, yaw, sign in ((100, 180, -1), (-100, 0, 1)):
+            with self.subTest(yaw=yaw):
+                laser = component("Laser", "laser", x, rot_z=yaw)
+                incoming, straight, reflected = beam_tracer.trace_lasers([laser, splitter])
+                self.assertEqual(incoming["to"], "PBS")
+                self.assertEqual(incoming["pts"][1], [0, 0, 0])
+                self.assertEqual(beam_first.leg_direction(straight), [sign, 0, 0])
+                self.assertEqual(beam_first.leg_direction(reflected), [0, sign, 0])
+
+    def test_splitters_follow_the_displayed_cad_interface(self):
+        # +Y incidence, with the placement rotations from the three-part bench.
+        # The PBS ray is off-centre in both X and Z so the hit also identifies
+        # which diagonal the beam met.
+        for part, rotation, x, z, hit_y, reflected in (
+            ("PBS251", (0, -90, 0), 3, -7.8, 97, [-1, 0, 0]),
+            ("BS013", (0, -90, -180), 0, 0, 100, [0, 0, -1]),
+            ("BSW10R", (-180, 90, 0), 0, 0, 100, [0, 0, 1]),
+        ):
+            with self.subTest(part=part):
+                splitter, = self._placed_components([
+                    ("Splitter", f"Beam Splitter/{part}-Step", 0, 100, 0),
+                ])
+                splitter["rotX"], splitter["rotY"], splitter["rotZ"] = rotation
+                laser = component("Laser", "laser", x, rot_z=90)
+                laser["z"] = z
+                incoming, straight, branch = beam_tracer.trace_lasers([laser, splitter])
+                self.assertEqual(incoming["pts"][1], [x, hit_y, z])
+                for leg, direction in ((straight, [0, 1, 0]), (branch, reflected)):
+                    self.assertEqual(beam_first.leg_direction(leg), direction)
 
     def test_real_cad_slm_screen_and_red_housing_are_distinct(self):
         screen_components = self._placed_components([

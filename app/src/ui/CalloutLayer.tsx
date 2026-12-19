@@ -288,14 +288,18 @@ function CalloutItem({
       // it still has to be clickable to be brought back.
       className={`callout-item${callout.hidden ? " hidden" : ""}`}
     >
-      <line
-        ref={line}
-        stroke={C.leader}
-        strokeWidth={S.leaderWidth}
-        strokeLinecap="round"
-        strokeDasharray={callout.hidden ? "4 3" : undefined}
-      />
-      <circle ref={dot} r={S.dotRadius} fill={C.dotFill} stroke={C.leader} strokeWidth={S.leaderWidth} />
+      {!callout.noLeader && (
+        <>
+          <line
+            ref={line}
+            stroke={C.leader}
+            strokeWidth={S.leaderWidth}
+            strokeLinecap="round"
+            strokeDasharray={callout.hidden ? "4 3" : undefined}
+          />
+          <circle ref={dot} r={S.dotRadius} fill={C.dotFill} stroke={C.leader} strokeWidth={S.leaderWidth} />
+        </>
+      )}
       <rect
         ref={box}
         rx={S.radius}
@@ -447,7 +451,7 @@ function CalloutButton({ x, label, icon, title, active, onClick }: {
  * furniture, never part of the exported picture, and a `<button>` gets keyboard
  * focus and a title tooltip for free.
  */
-function SwatchRow({ title, colors, value, onPick }: {
+export function SwatchRow({ title, colors, value, onPick }: {
   title: string;
   colors: { value: string; label: string }[];
   value: string;

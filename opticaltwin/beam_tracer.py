@@ -58,8 +58,7 @@ def _normalise(v):
 
 
 def _local_axes(comp):
-    # Match Three.js' default Euler order (XYZ): local X, Y and Z transformed
-    # by Rz * Ry * Rx. With rotX=rotY=0 this is exactly the legacy rotZ path.
+    # Three.js intrinsic XYZ: columns of Rx * Ry * Rz.
     x = math.radians(_number(comp.get("rotX"), 0.0))
     y = math.radians(_number(comp.get("rotY"), 0.0))
     z = math.radians(_number(comp.get("rotZ"), 0.0))
@@ -67,9 +66,9 @@ def _local_axes(comp):
     sy, cy = math.sin(y), math.cos(y)
     sz, cz = math.sin(z), math.cos(z)
     return (
-        [cz * cy, sz * cy, -sy],
-        [cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx],
-        [cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx],
+        [cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz],
+        [-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz],
+        [sy, -sx * cy, cx * cy],
     )
 
 
@@ -210,12 +209,18 @@ def _plane_hit(origin, direction, comp):
 def _beamsplitter_hit(origin, direction, comp):
     """Intersect the finite 45-degree internal splitting plane.
 
-    A cube beamsplitter accepts beams through both its local X and Y faces.
-    Treating it like the generic local-X optical plane makes a Y-directed
-    beam parallel to the hit plane, so moving or rotating the BS can make
-    splitting disappear.
+    The standard interface normal is X+Y in the displayed part's frame.
+    A tilted interface rotates that whole frame, including its finite bounds,
+    before applying the placement. The PBS251, for example, splits in YZ.
     """
     x_axis, y_axis, z_axis = _local_axes(comp)
+    tilt = math.radians(_number(comp.get("attrs", {}).get("splitPlaneTiltY_deg"), 0))
+    if tilt:
+        c, s = math.cos(tilt), math.sin(tilt)
+        x_axis, z_axis = (
+            _sub(_scale(x_axis, c), _scale(z_axis, s)),
+            _add(_scale(x_axis, s), _scale(z_axis, c)),
+        )
     normal = _normalise(_add(x_axis, y_axis))
     tangent = _normalise(_sub(x_axis, y_axis))
     center = _center(comp)
@@ -290,7 +295,7 @@ def _box_hit(origin, direction, comp):
 
 
 def _euler_xyz_axes(rot_x_deg, rot_y_deg, rot_z_deg):
-    """Columns of Rz * Ry * Rx (Three.js' default XYZ order), as three axes."""
+    """Columns of Rx * Ry * Rz (Three.js' default XYZ order), as three axes."""
     return _local_axes({"rotX": rot_x_deg, "rotY": rot_y_deg, "rotZ": rot_z_deg})
 
 
@@ -424,9 +429,30 @@ def _component_vector_to_world(comp, vector):
     return result
 
 
+def _primitive_half_extents(primitive):
+    """Half sizes of a primitive's box in its own frame, or None if unknown.
+
+    A cylinder counts as its bounding box: the beam only needs to know that
+    the part is solid, and stand-ins built from cylinders (posts, rods, the
+    brass laser module) were otherwise invisible to it.
+    """
+    kind = primitive.get("kind")
+    if kind == "cube":
+        half = _number(primitive.get("size"), 1.0) / 2.0
+        return [half, half, half]
+    if kind == "cylinder":
+        radius = _number(primitive.get("radius"), 1.0)
+        halves = [radius, radius, radius]
+        axis = "XYZ".find(str(primitive.get("axis") or "Z").upper())
+        halves[axis if axis >= 0 else 2] = _number(primitive.get("height"), 2.0) / 2.0
+        return halves
+    return None
+
+
 def _cube_primitive_hit(origin, direction, comp, primitive):
     matrix = primitive.get("matrix")
-    if primitive.get("kind") != "cube" or not isinstance(matrix, list) or len(matrix) != 16:
+    halves = _primitive_half_extents(primitive)
+    if halves is None or not isinstance(matrix, list) or len(matrix) != 16:
         return None
     inverse = _invert_affine_matrix([_number(value, 0.0) for value in matrix])
     if inverse is None:
@@ -435,12 +461,12 @@ def _cube_primitive_hit(origin, direction, comp, primitive):
     comp_origin, comp_direction = _component_local_ray(origin, direction, comp)
     local_origin = _matrix_point(inverse, comp_origin)
     local_direction = _matrix_vector(inverse, comp_direction)
-    half = _number(primitive.get("size"), 1.0) / 2.0
 
     near, far = -math.inf, math.inf
     near_axis = 0
     near_sign = 1.0
     for axis in range(3):
+        half = halves[axis]
         if abs(local_direction[axis]) < 1e-10:
             if abs(local_origin[axis]) > half:
                 return None

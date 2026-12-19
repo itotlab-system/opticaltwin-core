@@ -9,7 +9,7 @@ import FolderPicker from "./FolderPicker";
 import VersionLabel from "./VersionLabel";
 import {
   type GallerySort, matchesQuery, noteOpened, readPins, readRecent, readSort,
-  renameInLists, sortProjects, writePins, writeSort,
+  sortProjects, writePins, writeSort,
 } from "../galleryFind";
 
 // The gallery is a sidebar of views and one pane. The pane shows
@@ -102,7 +102,7 @@ export default function ProjectGallery({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<GallerySort>(readSort);
   const [pins, setPins] = useState(() => new Set(readPins()));
-  const [recentNames, setRecentNames] = useState(readRecent);
+  const [recentNames] = useState(readRecent);
   const searchRef = useRef<HTMLInputElement>(null);
   const searching = query.trim() !== "";
   useEffect(() => { writeSort(sort); }, [sort]);
@@ -225,21 +225,20 @@ export default function ProjectGallery({
     }
   }
 
-  function startRename(project: string) {
+  function startRename(p: ProjectSummary) {
     setErr("");
-    setRenaming(project);
-    setDraft(project);
+    setRenaming(p.name);
+    setDraft(p.title);
   }
 
-  async function commitRename(project: string) {
+  // Only the title changes; the folder name every list and setting keys on
+  // stays, so pins and recents need no carrying over.
+  async function commitRename(p: ProjectSummary) {
     const next = draft.trim();
     setRenaming(null);
-    if (!next || next === project) return;
+    if (!next || next === p.title) return;
     try {
-      await onRename(project, next);
-      renameInLists(project, next);
-      setPins(new Set(readPins()));
-      setRecentNames(readRecent());
+      await onRename(p.name, next);
     } catch (e) {
       setErr(isConflict(e) ? t("err_exists") : t("err_rename"));
     }
@@ -277,7 +276,7 @@ export default function ProjectGallery({
       <div
         key={p.name} className={p.archived ? "card archived" : "card"}
         role="button" tabIndex={0}
-        aria-label={p.name}
+        aria-label={p.title}
         onClick={() => renaming !== p.name && open(p.name)}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;   // a control inside it
@@ -311,33 +310,34 @@ export default function ProjectGallery({
               autoFocus className="card-rename" value={draft}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => void commitRename(p.name)}
+              onBlur={() => void commitRename(p)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") void commitRename(p.name);
+                if (e.key === "Enter") void commitRename(p);
                 if (e.key === "Escape") setRenaming(null);
               }}
             />
           ) : (
             <span
               className="card-name"
-              onDoubleClick={(e) => { e.stopPropagation(); startRename(p.name); }}
-            >{p.name}</span>
+              onDoubleClick={(e) => { e.stopPropagation(); startRename(p); }}
+              title={p.title !== p.name ? p.name : undefined}
+            >{p.title}</span>
           )}
           <button
             className={isPinned ? "card-pin on" : "card-pin"} data-testid="card-pin"
             aria-pressed={isPinned}
-            aria-label={t(isPinned ? "card_unpin" : "card_pin", { name: p.name })}
-            title={t(isPinned ? "card_unpin" : "card_pin", { name: p.name })}
+            aria-label={t(isPinned ? "card_unpin" : "card_pin", { name: p.title })}
+            title={t(isPinned ? "card_unpin" : "card_pin", { name: p.title })}
             onClick={(e) => { e.stopPropagation(); togglePin(p.name); }}
           >{isPinned ? "★" : "☆"}</button>
           <CardMenu
-            label={t("card_actions", { name: p.name })}
+            label={t("card_actions", { name: p.title })}
             disabled={copying === p.name || renaming === p.name}
             actions={[
               {
                 key: "rename",
                 label: t("menu_rename"),
-                onSelect: () => startRename(p.name),
+                onSelect: () => startRename(p),
               },
               {
                 key: "duplicate",

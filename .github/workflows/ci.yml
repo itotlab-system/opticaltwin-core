@@ -81,3 +81,29 @@ jobs:
       - name: Type-check and build
         working-directory: app
         run: npm run build
+
+  docs:
+    name: Japanese docs
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The public export (tools/export_public.sh) ships .github/ but not the
+      # docs linter, so there the job finds no config and skips its steps.
+      - uses: actions/setup-node@v7
+        if: hashFiles('.textlintrc.json') != ''
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        if: hashFiles('.textlintrc.json') != ''
+        run: npm ci
+
+      # Wording and notation of the Japanese developer docs: the rules and the
+      # reasons behind them are in docs/dev/glossary-ja.md.
+      - name: Lint
+        if: hashFiles('.textlintrc.json') != ''
+        run: npm run lint:docs

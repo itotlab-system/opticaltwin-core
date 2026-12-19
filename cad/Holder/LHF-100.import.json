@@ -1,0 +1,19 @@
+{
+  "note": "OptoSigma LHF-100 fixed lens holder for \u00d8100 optics, with its \u00d820 post. Bore along the STEP's X, Z-up, so a -90 roll keeps it upright (as for LHF-50.8-EE). Origin at the post axis, mid-body. Converted as type mount, like LHF-50.8-EE, by hand: python -m opticaltwin.cad_importer cad/Holder/LHF-100.stp --component-name Holder/LHF-100 --type mount ...",
+  "forward_axis": "+X",
+  "origin": [
+    -13,
+    0,
+    0
+  ],
+  "roll_deg": -90,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "ignore_step_colors": true,
+  "attrs": {
+    "beamApertureRadius_mm": 47.5
+  }
+}

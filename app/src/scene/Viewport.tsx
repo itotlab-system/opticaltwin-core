@@ -16,7 +16,7 @@ import Component3D from "./Component3D";
 import Breadboard from "./Breadboard";
 import Beam from "./Beam";
 import Pin3D from "./Pin3D";
-import GroupOutline from "./GroupOutline";
+import { GroupHighlight, GroupLabel } from "./GroupHighlight";
 import CalloutAnchors from "./CalloutAnchors";
 import type { AnchorStore } from "./anchors";
 import { fromOverlay } from "./overlay";
@@ -148,6 +148,8 @@ const Viewport = forwardRef<ViewportHandle, {
   ) => void;
   // Rigid move of the whole selection, saved in a single request.
   onMoveMany: (updates: ComponentUpdate[], immediate?: boolean) => void;
+  /** Ctrl+Shift+drag on the move gizmo: copy `names` this far away, leave them put. */
+  onCopyDrag?: (names: string[], dx: number, dy: number, dz: number) => void;
   /** `snap` false = Alt was held: put it exactly where clicked, not in the beam. */
   onPlace?: (point: THREE.Vector3, snap: boolean) => void;
   /** Turn a selected mirror / beamsplitter so the beam leaves to that side. */
@@ -194,7 +196,7 @@ const Viewport = forwardRef<ViewportHandle, {
 }>(function Viewport({
   components, beam, board, selection, groups, enteredGroupId,
   isPlacing, placingAsset, placingAssembly, libraryPreviews, transformMode,
-  onSelect, onDrillIn, onMove, onMoveMany, onPlace, onFold,
+  onSelect, onDrillIn, onMove, onMoveMany, onCopyDrag, onPlace, onFold,
   selectedSegmentKey = null, onSelectSegment, beamEditor,
   pins = [],
   pinMode = false,
@@ -247,6 +249,11 @@ const Viewport = forwardRef<ViewportHandle, {
   // Invisible object the group gizmos drive; state (not a ref) so mounting it
   // re-renders the TransformControls that attach to it.
   const [groupProxy, setGroupProxy] = useState<THREE.Group | null>(null);
+  // The group whose shape is traced: the selected group, or the one drilled
+  // into (drawn faintly there, so the member being edited stands out).
+  const highlighted = groups.find((g) => g.id !== enteredGroupId
+      && g.members.some((m) => selection.includes(m)))
+    ?? groups.find((g) => g.id === enteredGroupId);
   const [selectedPinRef, setSelectedPinRef] = useState<THREE.Group | null>(null);
   const pinRefs = useRef<Record<string, THREE.Group | null>>({});
   const [previewPoint, setPreviewPoint] = useState<THREE.Vector3 | null>(null);
@@ -360,6 +367,32 @@ const Viewport = forwardRef<ViewportHandle, {
       document.removeEventListener("pointercancel", armAll);
     };
   }, []);
+
+  // Ctrl+Shift held as the gizmo is let go turns the move into a copy, as in
+  // PowerPoint (where Ctrl copies and Shift keeps the drag on a line — the
+  // gizmo's arrows already do the latter). Read on release, so the keys can be
+  // pressed mid-drag. Tracked from pointer and key events because the gizmo's
+  // own mouseUp carries no modifiers.
+  const copyKeysHeld = useRef(false);
+  // The click R3F fires after that release would Ctrl+click the part behind
+  // the gizmo out of the selection.
+  const swallowClick = useRef(false);
+  useEffect(() => {
+    const track = (e: KeyboardEvent | PointerEvent) => {
+      copyKeysHeld.current = (e.ctrlKey || e.metaKey) && e.shiftKey;
+    };
+    const events = ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"] as const;
+    for (const ev of events) window.addEventListener(ev, track as EventListener, true);
+    return () => {
+      for (const ev of events) window.removeEventListener(ev, track as EventListener, true);
+    };
+  }, []);
+  const takeCopyDrag = () => {
+    if (!onCopyDrag || !copyKeysHeld.current) return false;
+    swallowClick.current = true;
+    setTimeout(() => { swallowClick.current = false; }, 0);
+    return true;
+  };
 
   // Drei does not expose switches for TransformControls' E/XYZE handles.
   // Remove them after each rotation control mounts (single part or group).
@@ -825,6 +858,16 @@ const Viewport = forwardRef<ViewportHandle, {
     setRodAlignments([]);
     setRotationSnapGuide(null);
     if (!selectedRef || !selected) return;
+    const original = components.find((c) => c.name === selected);
+    if (transformMode === "translate" && original && takeCopyDrag()) {
+      const dx = selectedRef.position.x - original.x;
+      const dy = selectedRef.position.y - original.y;
+      const dz = clampZ(selectedRef.position.z) - original.z;
+      // The original stays put; the copy arrives with the server's answer.
+      selectedRef.position.set(original.x, original.y, original.z);
+      if (dx || dy || dz) onCopyDrag!([selected], dx, dy, dz);
+      return;
+    }
     const x = selectedRef.position.x;
     const y = selectedRef.position.y;
     const z = clampZ(selectedRef.position.z);
@@ -859,7 +902,7 @@ const Viewport = forwardRef<ViewportHandle, {
       rotY: number;
       rotZ: number;
     }[];
-    outline: THREE.Group | null;
+    label: THREE.Group | null;
   } | null>(null);
 
   // Park the proxy on the pivot whenever the selection or the parts move —
@@ -871,8 +914,8 @@ const Viewport = forwardRef<ViewportHandle, {
     groupProxy.rotation.set(0, 0, 0);
   }, [groupProxy, selection, components]);
 
-  // Outline wrappers, so a drag can carry the selected group's box along.
-  const outlineRefs = useRef<Record<string, THREE.Group | null>>({});
+  // Label wrappers, so a drag can carry the selected group's name along.
+  const labelRefs = useRef<Record<string, THREE.Group | null>>({});
 
   const handleGroupTransformStart = (gizmo: GizmoRef) => {
     armOnly(gizmo);
@@ -880,7 +923,7 @@ const Viewport = forwardRef<ViewportHandle, {
       groupRotationAxis.current = rotationAxis(activeAxis(groupRotateGizmo));
     }
     if (!groupProxy) return;
-    // Only a whole group carries its outline; an ad-hoc selection has none.
+    // Only a whole group carries its label; an ad-hoc selection has none.
     const dragged = groups.find(
       (g) => g.members.length === selection.length
         && g.members.every((m) => selection.includes(m)),
@@ -899,7 +942,7 @@ const Viewport = forwardRef<ViewportHandle, {
           rotY: c.rotY,
           rotZ: c.rotZ,
         })),
-      outline: dragged ? outlineRefs.current[dragged.id] ?? null : null,
+      label: dragged ? labelRefs.current[dragged.id] ?? null : null,
     };
   };
 
@@ -969,15 +1012,15 @@ const Viewport = forwardRef<ViewportHandle, {
       ref.quaternion.copy(rotation.clone().multiply(memberRotation));
     }
 
-    // The outline's points are world coordinates, so carry it with the drag by
+    // The label is placed in world coordinates, so carry it with the drag by
     // rotating about the 3D pivot and translating: T(pivot+d) · R · T(-pivot).
-    if (drag.outline) {
-      drag.outline.position.copy(
+    if (drag.label) {
+      drag.label.position.copy(
         pivotPosition.clone()
           .add(translation)
           .sub(pivotPosition.clone().applyQuaternion(rotation)),
       );
-      drag.outline.quaternion.copy(rotation);
+      drag.label.quaternion.copy(rotation);
     }
   };
 
@@ -990,16 +1033,27 @@ const Viewport = forwardRef<ViewportHandle, {
     groupDrag.current = null;
     if (!drag || !delta) return;
 
-    // The outline is about to be rebuilt from the saved positions, so drop the
+    // The label is about to be rebuilt from the saved positions, so drop the
     // drag transform or it would be applied twice.
-    if (drag.outline) {
-      drag.outline.position.set(0, 0, 0);
-      drag.outline.quaternion.identity();
+    if (drag.label) {
+      drag.label.position.set(0, 0, 0);
+      drag.label.quaternion.identity();
     }
     if (
       !delta.dx && !delta.dy && !delta.dz
       && !delta.dRotX && !delta.dRotY && !delta.dRotZ
     ) return;
+    if (transformMode === "translate" && takeCopyDrag()) {
+      // Put every member back where it started; the copies are the move.
+      for (const m of drag.members) {
+        const memberRef = refs.current[m.name];
+        memberRef?.position.set(m.x, m.y, m.z);
+        memberRef?.rotation.set(m.rotX * DEG, m.rotY * DEG, m.rotZ * DEG);
+      }
+      groupProxy?.position.copy(drag.origin);
+      onCopyDrag!(selection, delta.dx, delta.dy, delta.dz);
+      return;
+    }
     onMoveMany(rigidTransform(components, selection, delta, drag.pivot), true);
   };
 
@@ -1108,8 +1162,8 @@ const Viewport = forwardRef<ViewportHandle, {
             // where the part lands instead of sunk into the board.
             z: placingSnap?.z ?? ((board.bbox?.max[2] ?? 0)
               + (libraryPreviews?.[placingAsset]?.baseOffsetZ ?? 0)),
-            rotX: 0,
-            rotY: 0,
+            rotX: placingSnap?.rotX ?? 0,
+            rotY: placingSnap?.rotY ?? 0,
             rotZ: placingSnap?.rotZ ?? 0,
             attrs: libraryPreviews?.[placingAsset]?.attrs ?? {},
           }}
@@ -1236,8 +1290,14 @@ const Viewport = forwardRef<ViewportHandle, {
         />
       )}
 
+      <GroupHighlight
+        refs={refs}
+        members={highlighted?.members ?? []}
+        color={highlighted?.color ?? "#f5a623"}
+        faint={highlighted != null && highlighted.id === enteredGroupId}
+      />
       {groups.map((group) => (
-        <GroupOutline
+        <GroupLabel
           key={group.id}
           components={components}
           members={group.members}
@@ -1245,7 +1305,7 @@ const Viewport = forwardRef<ViewportHandle, {
           label={group.name}
           selected={group.members.some((m) => selection.includes(m))
             && group.id !== enteredGroupId}
-          setRef={(ref) => { outlineRefs.current[group.id] = ref; }}
+          setRef={(ref) => { labelRefs.current[group.id] = ref; }}
         />
       ))}
 
@@ -1256,6 +1316,7 @@ const Viewport = forwardRef<ViewportHandle, {
           selected={selection.includes(c.name)}
           setRef={setRef}
           onSelect={(name, additive) => {
+            if (swallowClick.current) return;
             onSelect(name, additive);
             onSelectPin?.(null);
           }}

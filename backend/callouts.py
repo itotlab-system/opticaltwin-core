@@ -90,6 +90,10 @@ def _clean_callout(callout, valid_names):
     box_color = _clean_callout_color(callout.get("boxColor"), allow_none=True)
     if box_color:
         clean["boxColor"] = box_color
+    # No leader line: the label is plain text beside its part, the way a
+    # journal figure sets it. Absent means the line is drawn, as it always was.
+    if callout.get("noLeader"):
+        clean["noLeader"] = True
     if callout.get("hidden"):
         clean["hidden"] = True
     return clean

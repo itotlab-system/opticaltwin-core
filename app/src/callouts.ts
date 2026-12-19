@@ -23,7 +23,8 @@
  * Everything in this module is pure so the on-screen layer and the exporter
  * cannot drift apart: both lay a callout out through `calloutLayout`.
  */
-import type { Component, FigureCallout } from "./types";
+import type { BeamSegment, Component, FigureCallout } from "./types";
+import { beamOrder, HARDWARE_TYPES } from "./outlinerTree";
 
 export const DEFAULT_FONT_PX = 15;
 export const MIN_FONT_PX = 8;
@@ -96,12 +97,15 @@ function isLight(hex: string): boolean {
  * mark over whatever is behind it.
  */
 export function calloutColors(callout: {
-  lineColor?: string; boxColor?: string;
+  lineColor?: string; boxColor?: string; noLeader?: boolean;
 }): CalloutColors {
   const leader = callout.lineColor || CALLOUT_STYLE.leader;
   const fill = callout.boxColor || CALLOUT_STYLE.boxFill;
   if (fill === "none") {
-    return { leader, boxFill: "none", boxStroke: leader, dotFill: "none", text: leader };
+    // With a leader line, the outline ties the text to its line; without one
+    // (the journal look) the text stands alone, the way a paper sets it.
+    const boxStroke = callout.noLeader ? "none" : leader;
+    return { leader, boxFill: "none", boxStroke, dotFill: "none", text: leader };
   }
   const light = isLight(fill);
   return {
@@ -133,6 +137,93 @@ export function defaultCalloutText(component: Component | undefined): string {
   if (!type) return component?.name ?? "";
   const words = type.replace(/[_-]+/g, " ").trim();
   return words ? words[0].toUpperCase() + words.slice(1) : component?.name ?? "";
+}
+
+/**
+ * Short codes a journal figure uses ("L1", "BS", "SLM"), by `optics:type`.
+ * The figure carries the code and the caption spells it out, which is how a
+ * setup figure stays readable at 89 mm wide. A type not listed here gets its
+ * own name upper-cased, so a new part type still gets a sensible label.
+ */
+export const CALLOUT_CODES: Record<string, string> = {
+  lens: "L",
+  cylindrical_lens: "CL",
+  eyepiece: "EP",
+  objective: "OBJ",
+  mirror: "M",
+  beamsplitter: "BS",
+  polarizing_beamsplitter: "PBS",
+  polarizer: "P",
+  half_wave_plate: "HWP",
+  quarter_wave_plate: "QWP",
+  waveplate: "WP",
+  filter: "F",
+  iris: "Iris",
+  slm: "SLM",
+  camera: "CAM",
+  detector: "PD",
+  laser: "Laser",
+  led: "LED",
+  target: "Sample",
+};
+
+/** Parts a figure labels: optics, not the board or the hardware holding them. */
+export function isLabelledPart(component: Component): boolean {
+  return component.type !== "breadboard" && !HARDWARE_TYPES.has(component.type);
+}
+
+/**
+ * A code for every labelled part, numbered in the order the beam reaches
+ * them (L1 is the first lens the light meets) — the order a reader follows the
+ * figure in. Parts off the beam come after, left to right. A code is numbered
+ * only when the bench has more than one part with it: one camera is "CAM",
+ * three lenses are L1–L3.
+ */
+export function calloutCodes(
+  components: Component[], beam: BeamSegment[],
+): Map<string, string> {
+  const parts = components.filter(isLabelledPart);
+  const onBeam = beamOrder(beam);
+  const rank = (c: Component) => {
+    const i = onBeam.indexOf(c.name);
+    return i < 0 ? onBeam.length : i;
+  };
+  const ordered = [...parts].sort((a, b) =>
+    rank(a) - rank(b) || a.x - b.x || a.y - b.y || a.name.localeCompare(b.name));
+  const prefix = (c: Component) => {
+    const type = c.type?.trim() ?? "";
+    return CALLOUT_CODES[type] ?? (type ? type.replace(/[_-]+/g, " ").toUpperCase() : c.name);
+  };
+  const totals = new Map<string, number>();
+  for (const c of ordered) totals.set(prefix(c), (totals.get(prefix(c)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const codes = new Map<string, string>();
+  for (const c of ordered) {
+    const p = prefix(c);
+    const n = (seen.get(p) ?? 0) + 1;
+    seen.set(p, n);
+    codes.set(c.name, (totals.get(p) ?? 0) > 1 ? `${p}${n}` : p);
+  }
+  return codes;
+}
+
+/**
+ * The journal look a new label starts in: no box, no leader line, the code
+ * sitting just above its part. Every piece of it can be changed per label.
+ */
+export const JOURNAL_STYLE: Pick<FigureCallout, "boxColor" | "noLeader"> = {
+  boxColor: "none",
+  noLeader: true,
+};
+
+/** The style fields "apply to all" copies from one label to the others. */
+export function calloutStyle(callout: FigureCallout): Partial<FigureCallout> {
+  return {
+    fontPx: callout.fontPx,
+    lineColor: callout.lineColor,
+    boxColor: callout.boxColor,
+    noLeader: callout.noLeader,
+  };
 }
 
 // One canvas for every measurement (a page gets few 2D contexts cheaply, but
@@ -262,13 +353,16 @@ export function renderCalloutSvg(
     const rect = calloutRect(anchor, callout, layout);
     const start = leaderStart(rect, anchor);
     const C = calloutColors(callout);
-    body.push(
-      `<g>`
-      + `<line x1="${round(start.x)}" y1="${round(start.y)}"`
+    const leader = callout.noLeader ? "" : (
+      `<line x1="${round(start.x)}" y1="${round(start.y)}"`
       + ` x2="${round(anchor.x)}" y2="${round(anchor.y)}"`
       + ` stroke="${C.leader}" stroke-width="${S.leaderWidth}" stroke-linecap="round"/>`
       + `<circle cx="${round(anchor.x)}" cy="${round(anchor.y)}" r="${S.dotRadius}"`
       + ` fill="${C.dotFill}" stroke="${C.leader}" stroke-width="${S.leaderWidth}"/>`
+    );
+    body.push(
+      `<g>`
+      + leader
       + `<rect x="${round(rect.x)}" y="${round(rect.y)}"`
       + ` width="${round(rect.width)}" height="${round(rect.height)}"`
       + ` rx="${S.radius}" fill="${C.boxFill}" stroke="${C.boxStroke}"/>`

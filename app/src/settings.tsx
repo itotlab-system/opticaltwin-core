@@ -32,8 +32,8 @@ function readBg(project: string | null): ViewportBg {
   return (localStorage.getItem("ot.viewportBg") as ViewportBg) || "auto";
 }
 
-// The choice is keyed by project name, so rename/duplicate/delete have to
-// carry it across (or drop it) — otherwise a renamed bench silently reverts.
+// The choice is keyed by the project's folder name, so duplicate/delete have
+// to carry it across (or drop it). A rename changes only the display title.
 export function moveViewportBg(
   from: string,
   to: string | null,

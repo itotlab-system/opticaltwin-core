@@ -30,6 +30,12 @@ projects/e2e-*/
 # (backend/cad_import.py). Committed parts move into cad/ and components/.
 .cad_import/
 
+# Root package.json only holds the docs linter (textlint); app/ ignores its own.
+/node_modules/
+
+# How-to video output (app/scripts/demo-labels.mjs)
+app/demo-out/
+
 # Generated locally by setup_projects.py -- not part of the published source.
 components/
 projects/

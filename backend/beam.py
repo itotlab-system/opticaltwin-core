@@ -2,7 +2,6 @@
 each leg (width, length, colour). Geometry only -- no optical physics."""
 
 import json
-import math
 
 from pxr import UsdGeom, Gf
 
@@ -43,31 +42,9 @@ def _component_wavelength(comp, default=532.0):
     except (TypeError, ValueError):
         return default
 
-def _component_local_axes(comp):
-    """Local XYZ axes using the viewport's XYZ Euler convention."""
-    rot_x = math.radians(float(comp.get("rotX", 0.0)))
-    rot_y = math.radians(float(comp.get("rotY", 0.0)))
-    rot_z = math.radians(float(comp.get("rotZ", 0.0)))
-    sin_x, cos_x = math.sin(rot_x), math.cos(rot_x)
-    sin_y, cos_y = math.sin(rot_y), math.cos(rot_y)
-    sin_z, cos_z = math.sin(rot_z), math.cos(rot_z)
-    return (
-        [cos_z * cos_y, sin_z * cos_y, -sin_y],
-        [
-            cos_z * sin_y * sin_x - sin_z * cos_x,
-            sin_z * sin_y * sin_x + cos_z * cos_x,
-            cos_y * sin_x,
-        ],
-        [
-            cos_z * sin_y * cos_x + sin_z * sin_x,
-            sin_z * sin_y * cos_x - cos_z * sin_x,
-            cos_y * cos_x,
-        ],
-    )
-
 def _component_forward(comp):
     """Return the component's local +X direction."""
-    return _component_local_axes(comp)[0]
+    return beam_tracer._local_axes(comp)[0]
 
 def _component_beam_point(comp):
     """Return the optical centerline point for a component."""
@@ -78,7 +55,7 @@ def _component_beam_point(comp):
         )
         center_y = float(physics.get("emissionCenterY_mm", 0.0))
         center_z = float(physics.get("emissionCenterZ_mm", 0.0))
-        x_axis, y_axis, z_axis = _component_local_axes(comp)
+        x_axis, y_axis, z_axis = beam_tracer._local_axes(comp)
         return [
             float(comp["x"]) + x_axis[0] * offset
             + y_axis[0] * center_y + z_axis[0] * center_z,

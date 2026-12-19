@@ -2,4 +2,5 @@
 pytest
 # Pinned: a new ruff release can add checks to a rule family already selected
 # in ruff.toml, which would fail CI on code nobody touched.
-ruff==0.17.5
+ruff==0.17.6
+imageio-ffmpeg==0.6.0  # app/scripts/demo-assemble.py: ffmpeg for the how-to videos, no system install

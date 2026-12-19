@@ -420,7 +420,7 @@ def add_generic_part(name):
 def duplicate_components(name):
     """Copy components into a project — the paste half of copy & paste.
 
-    Body: {names: [...], sourceProject?, offsetX?, offsetY?}
+    Body: {names: [...], sourceProject?, offsetX?, offsetY?, offsetZ?}
 
     The prim *spec* is copied rather than the library asset re-placed, so the
     reference and every authored override (z, rotations, per-instance optics:
@@ -439,6 +439,8 @@ def duplicate_components(name):
         abort(400, "names must be a non-empty list")
     offset_x = float(body.get("offsetX", ol.GRID_MM))
     offset_y = float(body.get("offsetY", ol.GRID_MM))
+    # Only a copy-drag (Ctrl+Shift on the gizmo) moves a copy vertically.
+    offset_z = float(body.get("offsetZ", 0))
     source_project = body.get("sourceProject") or name
     if not isinstance(source_project, str):
         abort(400, "sourceProject must be a string")
@@ -485,7 +487,7 @@ def duplicate_components(name):
         source = src_stage.GetPrimAtPath(f"{src_root}/{comp}")
         x, y, z, rot_x, rot_y, rot_z = _placement_xform_values(source)
         _set_xform(stage.GetPrimAtPath(f"{root}/{copy_name}"),
-                   x + offset_x, y + offset_y, _clamp_z(stage, z),
+                   x + offset_x, y + offset_y, _clamp_z(stage, z + offset_z),
                    rot_x, rot_y, rot_z)
 
     _relink_paired_copies(stage, root, name_map)
