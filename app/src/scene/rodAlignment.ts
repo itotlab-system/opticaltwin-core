@@ -355,7 +355,7 @@ const mountPlateEndAlignments = (
             .normalize();
           if (!rodPerpendicularToFace(axis, worldNormal)) continue;
 
-          // the saved reference pose is the reference relationship: the Rod body
+          // A saved reference pose defines the relationship: the Rod body
           // endpoint meets the actual housing face. Apply that same
           // face-relative relationship for every side and world orientation.
           const plane = faceSign * faceOffset;
