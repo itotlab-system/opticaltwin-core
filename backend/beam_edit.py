@@ -55,12 +55,12 @@ def _snap_onto_beam(stage, comp_name, x, y):
         return None
     leg, point, direction = hit
     if comp["type"] in beam_first.FOLD_TYPES:
-        rot_z = beam_first.fold_rot_z(comp["type"], direction, "left")
+        rotation = beam_first.fold_rotation(comp, direction, "left")
     else:
-        rot_z = round(beam_first.heading_deg(direction), 6)
-    ox, oy, oz = beam_first.origin_for(comp, point, 0.0, 0.0, rot_z)
+        rotation = (0.0, 0.0, round(beam_first.heading_deg(direction), 6))
+    ox, oy, oz = beam_first.origin_for(comp, point, *rotation)
     _set_xform(stage.GetPrimAtPath(f"{stage.GetDefaultPrim().GetPath()}/{comp_name}"),
-               ox, oy, _clamp_z(stage, oz), 0.0, 0.0, rot_z)
+               ox, oy, _clamp_z(stage, oz), *rotation)
     return leg.get("key")
 
 def _fold(stage, comp, turn):
@@ -81,16 +81,16 @@ def _fold(stage, comp, turn):
         return 409, "the beam does not reach this part"
     direction = beam_first.leg_direction(leg)
     try:
-        rot_z = beam_first.fold_rot_z(target["type"], direction, turn)
+        rotation = beam_first.fold_rotation(target, direction, turn)
     except ValueError as exc:
         return 409, str(exc)
     offset = beam_first.optical_centre_offset(
         target, target["rotX"], target["rotY"], target["rotZ"])
     centre = [target[k] + offset[i] for i, k in enumerate(("x", "y", "z"))]
     on_beam = beam_first.project_onto_line(centre, leg["pts"][0], direction)
-    ox, oy, oz = beam_first.origin_for(target, on_beam, 0.0, 0.0, rot_z)
+    ox, oy, oz = beam_first.origin_for(target, on_beam, *rotation)
     prim = stage.GetPrimAtPath(f"{stage.GetDefaultPrim().GetPath()}/{comp}")
-    _set_xform(prim, ox, oy, _clamp_z(stage, oz), 0.0, 0.0, rot_z)
+    _set_xform(prim, ox, oy, _clamp_z(stage, oz), *rotation)
     return None
 
 @bp.post("/api/projects/<name>/components/<comp>/fold")

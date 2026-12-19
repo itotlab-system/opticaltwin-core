@@ -1,0 +1,12 @@
+{
+  "note": "Thorlabs XRNV1/M (crossed-roller stage). The STEP has no colours; matte black anodized (not the glossy default).",
+  "forward_axis": "+Z",
+  "ignore_step_colors": true,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ],
+  "metalness": 0.0,
+  "roughness": 0.75
+}

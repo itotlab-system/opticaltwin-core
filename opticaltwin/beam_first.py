@@ -10,6 +10,8 @@ Distances are millimetres, angles degrees, the table is Z-up.
 
 import math
 
+from pxr import Gf
+
 from opticaltwin import beam_tracer
 
 
@@ -98,6 +100,18 @@ def fold_rot_z(component_type, incoming, turn):
     if component_type == "beamsplitter":
         return _normalise_deg(normal_deg - 45.0)
     return _normalise_deg(normal_deg)
+
+
+def fold_rotation(comp, incoming, turn):
+    """Level the splitting plane before turning it about the world Z axis."""
+    yaw = fold_rot_z(comp["type"], incoming, turn)
+    tilt = comp.get("attrs", {}).get("splitPlaneTiltY_deg", 0)
+    if not tilt:
+        return 0.0, 0.0, yaw
+    x, y, z = Gf.Vec3d.XAxis(), Gf.Vec3d.YAxis(), Gf.Vec3d.ZAxis()
+    # Gf composes rotations left to right. Store the result as viewport XYZ.
+    rotation = Gf.Rotation(y, -float(tilt)) * Gf.Rotation(z, yaw)
+    return tuple(_normalise_deg(a) for a in rotation.Decompose(x, y, z))
 
 
 def optical_centre_offset(comp, rot_x, rot_y, rot_z):

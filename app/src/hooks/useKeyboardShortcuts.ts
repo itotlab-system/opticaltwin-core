@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Clipboard } from "../clipboard";
+import type { TransformMode } from "../scene/Viewport";
 import type { Component, ComponentGroup, PinAnnotation, ProjectData } from "../types";
 
 type Shortcuts = {
@@ -34,10 +35,11 @@ type Shortcuts = {
   onCopy: () => void;
   onPaste: () => Promise<void>;
   onDuplicateSelection: () => Promise<void>;
+  setTransformMode: (mode: TransformMode) => void;
 };
 
 // Editor keyboard shortcuts: Delete, Ctrl+G / Ctrl+Shift+G, undo/redo,
-// copy/paste/duplicate, and Escape. The listener is re-attached whenever one of
+// copy/paste/duplicate, R / G for the rotate / move gizmo, and Escape. The listener is re-attached whenever one of
 // the values in the dependency list changes, so the handlers it calls are the
 // ones from that render.
 export function useKeyboardShortcuts(k: Shortcuts) {
@@ -47,6 +49,7 @@ export function useKeyboardShortcuts(k: Shortcuts) {
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if ((e.target as HTMLElement).isContentEditable) return;
 
       // A selected pin takes Delete before the selected parts do. The same
       // handler as the pin's own Delete button, so the key saves too.
@@ -100,6 +103,16 @@ export function useKeyboardShortcuts(k: Shortcuts) {
         if (key === "d" && k.selection.length > 0) {
           e.preventDefault();          // Chrome's "bookmark this page"
           void k.onDuplicateSelection();
+          return;
+        }
+      }
+
+      // R / G pick the rotate / move gizmo, as in Blender. Plain keys only:
+      // Ctrl+R stays the browser's reload, and Ctrl+G is grouping above.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && k.selection.length > 0) {
+        const key = e.key.toLowerCase();
+        if (key === "r" || key === "g") {
+          k.setTransformMode(key === "r" ? "rotate" : "translate");
           return;
         }
       }

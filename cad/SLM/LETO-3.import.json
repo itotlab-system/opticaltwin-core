@@ -1,0 +1,13 @@
+{
+  "note": "Holoeye LETO-3 LCOS SLM (HED 7000 display on the curved flex, driver housing, Holoeye device mount). The cover glass faces the STEP's +Y, so the beam travels along -Y; with a -90 roll it ends facing -X, Z up, like GAEA-2.1. Origin is the centre of the cover glass. Active area 1920 x 1080 px at 6.4 um (12.29 x 6.91 mm).",
+  "forward_axis": "-Y",
+  "origin": [0.0, 139.45, 2.1],
+  "attrs": {
+    "activeWidth_mm": 12.29,
+    "activeHeight_mm": 6.91,
+    "reflective": 1,
+    "slmKind": "LCOS"
+  },
+  "roll_deg": -90,
+  "color": [0.051269, 0.051269, 0.051269]
+}

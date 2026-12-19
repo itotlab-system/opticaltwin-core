@@ -269,10 +269,11 @@ export const api = {
     names: string[],
     offsetX: number,
     offsetY: number,
-    sourceProject?: string
+    sourceProject?: string,
+    offsetZ = 0,
   ): Promise<ProjectData & { ok: boolean; names: string[] }> =>
     post(`/api/projects/${p}/components/duplicate`,
-         { names, offsetX, offsetY, sourceProject }),
+         { names, offsetX, offsetY, offsetZ, sourceProject }),
 
   updatePins: (p: string, pins: PinAnnotation[]): Promise<{ ok: boolean; pins: PinAnnotation[] }> =>
     post(`/api/projects/${p}/pins`, { pins }),

@@ -1,0 +1,10 @@
+{
+  "note": "OptoSigma SLB-100-300PM plano-convex lens, Ø100 mm, f = 300 mm. The optical axis is the STEP's Y; origin is mid-thickness (the mesh spans STEP y = -11.16..0).",
+  "forward_axis": "+Y",
+  "origin": [0, -5.58, 0],
+  "attrs": {
+    "focalLength_mm": 300,
+    "diameter_mm": 100
+  },
+  "opacity": 0.35
+}

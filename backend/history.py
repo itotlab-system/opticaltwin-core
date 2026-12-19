@@ -82,17 +82,6 @@ def _forget_history(name):
     with _HISTORY_LOCK:
         _HISTORY.pop(name, None)
 
-def _rename_history(old, new):
-    """Carry a project's undo stack over to its new name.
-
-    The stacks are whole-layer snapshots, and a rename changes nothing inside
-    the layer, so every recorded step is still valid under the new name.
-    """
-    with _HISTORY_LOCK:
-        h = _HISTORY.pop(old, None)
-        if h is not None:
-            _HISTORY[new] = h
-
 def _history_state(name):
     """What the editor needs to enable or grey out its undo/redo controls."""
     with _HISTORY_LOCK:

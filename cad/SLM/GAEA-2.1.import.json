@@ -1,0 +1,21 @@
+{
+  "note": "Holoeye GAEA-2.1 4K LCOS (HED 7000 display, bent flex, driver housing). The cover glass faces the STEP's -X, so the beam arrives along +X; origin is the centre of the cover glass so the modulating plane is what gets positioned. Active area 4160 x 2464 px at 3.74 um (15.56 x 9.22 mm). The STEP is Z-up, so a -90 roll keeps it upright once +X faces the beam (as for LHF-50.8-EE).",
+  "forward_axis": "+X",
+  "origin": [
+    -75.5,
+    68.7,
+    124.0
+  ],
+  "attrs": {
+    "activeWidth_mm": 15.56,
+    "activeHeight_mm": 9.22,
+    "reflective": 1,
+    "slmKind": "LCOS"
+  },
+  "roll_deg": -90,
+  "color": [
+    0.051269,
+    0.051269,
+    0.051269
+  ]
+}

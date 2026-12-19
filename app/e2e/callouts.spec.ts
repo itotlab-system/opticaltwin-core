@@ -117,3 +117,65 @@ test("label a part, retype the label, and export it into the figure",
         .catch(() => undefined);
     }
   });
+
+test("label every optic at once in journal style and edit it in the Label tab",
+  async ({ page, baseURL }) => {
+    test.setTimeout(180_000);
+    const project = `e2e-journal-${Date.now()}`;
+    const api = baseURL!;
+
+    try {
+      await page.request.post(`${api}/api/projects`, {
+        data: { name: project, template: "4f_default" },
+      });
+      await page.goto("/");
+      await loginIfNeeded(page);
+      await openProject(page, project);
+      await expect(page.locator("canvas")).toBeVisible();
+
+      // --- one click labels the optics, never the board or the hardware ---
+      await page.getByTestId("inspector-tab-label").click();
+      await page.getByTestId("label-all").click();
+      await expect.poll(async () => (await callouts(page, api, project)).length)
+        .toBeGreaterThan(1);
+      const saved = await callouts(page, api, project) as
+        (Record<string, unknown> & { text: string; target: string })[];
+      const bench = (await (await page.request.get(`${api}/api/projects/${project}`))
+        .json()).components as { name: string; type: string }[];
+      const typeOf = new Map(bench.map((c) => [c.name, c.type]));
+      for (const c of saved) {
+        expect(["breadboard", "mount", "holder", "post", "rod"])
+          .not.toContain(typeOf.get(c.target));
+        // The journal look: no box, no leader line.
+        expect(c.boxColor).toBe("none");
+        expect(c.noLeader).toBe(true);
+      }
+      // Short codes, numbered when a type repeats: the 4f bench has lenses L1, L2.
+      const texts = saved.map((c) => c.text);
+      expect(texts).toEqual(expect.arrayContaining(["L1", "L2"]));
+      // A second click adds nothing: every optic already has its label.
+      await expect(page.getByTestId("label-all")).toBeDisabled();
+
+      // --- select one label; the Label tab edits it ---
+      await page.locator(".callout-hit").first().click();
+      const textBox = page.getByTestId("label-text");
+      await expect(textBox).toBeVisible();
+      await textBox.fill("Lens 1");
+      await textBox.press("Enter");
+      await expect.poll(async () =>
+        (await callouts(page, api, project)).map((c) => c.text))
+        .toContain("Lens 1");
+
+      // Turning the leader line back on is one checkbox, and "apply to all"
+      // copies it to every label.
+      await page.getByTestId("label-leader").check();
+      await page.getByTestId("label-apply-all").click();
+      await expect.poll(async () =>
+        (await callouts(page, api, project) as Record<string, unknown>[])
+          .every((c) => !c.noLeader))
+        .toBe(true);
+    } finally {
+      await page.request.post(`${api}/api/projects/${project}/remove`)
+        .catch(() => undefined);
+    }
+  });

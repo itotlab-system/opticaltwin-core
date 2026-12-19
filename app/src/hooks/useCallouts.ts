@@ -1,7 +1,10 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "../api";
-import { createCalloutId, defaultCalloutText } from "../callouts";
-import type { Component, FigureCallout, ProjectData } from "../types";
+import {
+  calloutCodes, calloutStyle, createCalloutId, defaultCalloutText,
+  isLabelledPart, JOURNAL_STYLE,
+} from "../callouts";
+import type { BeamSegment, Component, FigureCallout, ProjectData } from "../types";
 
 // Figure callouts (the paper-figure labels). The labels themselves live in
 // `data`, not in a state of their own, so that every full payload — a delete,
@@ -13,11 +16,13 @@ export function useCallouts({
   current,
   callouts,
   components,
+  beam,
   setData,
 }: {
   current: string | null;
   callouts: FigureCallout[];
   components: Component[];
+  beam: BeamSegment[];
   setData: Dispatch<SetStateAction<ProjectData | null>>;
 }) {
   // When on, clicking a part labels it instead of selecting it.
@@ -37,6 +42,20 @@ export function useCallouts({
     ));
   }
 
+  // A new label starts in the journal look with its short code ("L2"), placed
+  // just above its part; the user drags it wherever the picture needs.
+  function newCallout(name: string, codes: Map<string, string>): FigureCallout {
+    const component = components.find((c) => c.name === name);
+    return {
+      id: createCalloutId(),
+      target: name,
+      text: codes.get(name) ?? defaultCalloutText(component),
+      dx: 0,
+      dy: -40,
+      ...JOURNAL_STYLE,
+    };
+  }
+
   function addCalloutFor(name: string) {
     // One label per part: a second click on an already-labelled part selects
     // the label it has instead of stacking an identical box on top of it.
@@ -45,20 +64,28 @@ export function useCallouts({
       setSelectedCalloutId(existing.id);
       return;
     }
-    const callout: FigureCallout = {
-      id: createCalloutId(),
-      target: name,
-      text: defaultCalloutText(components.find((c) => c.name === name)),
-      // Up and to the right of the part, clear of the bench, where a figure
-      // usually wants it; the user drags it wherever the picture needs.
-      dx: 90,
-      // Stepped down for each label already up, so labelling four parts in a
-      // row doesn't bury three boxes under the fourth; they are dragged into
-      // place afterwards anyway.
-      dy: -70 - 30 * (callouts.length % 4),
-    };
+    const callout = newCallout(name, calloutCodes(components, beam));
     void saveCallouts([...callouts, callout]);
     setSelectedCalloutId(callout.id);
+  }
+
+  /** Label every optic that has no label yet — one undo step for the lot. */
+  function labelAllParts() {
+    const codes = calloutCodes(components, beam);
+    const labelled = new Set(callouts.map((c) => c.target));
+    const added = components
+      .filter((c) => isLabelledPart(c) && !labelled.has(c.name))
+      .map((c) => newCallout(c.name, codes));
+    if (added.length) void saveCallouts([...callouts, ...added]);
+    return added.length;
+  }
+
+  /** Give every label the size, colours and line setting of one of them. */
+  function applyStyleToAll(id: string) {
+    const source = callouts.find((c) => c.id === id);
+    if (!source) return;
+    const style = calloutStyle(source);
+    void saveCallouts(callouts.map((c) => ({ ...c, ...style })));
   }
 
   function updateCallout(next: FigureCallout) {
@@ -74,6 +101,7 @@ export function useCallouts({
     calloutMode, setCalloutMode,
     selectedCalloutId, setSelectedCalloutId,
     calloutsVisible, setCalloutsVisible,
-    saveCallouts, addCalloutFor, updateCallout, deleteCallout,
+    saveCallouts, addCalloutFor, labelAllParts, applyStyleToAll,
+    updateCallout, deleteCallout,
   };
 }

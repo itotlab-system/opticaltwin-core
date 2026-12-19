@@ -1,0 +1,9 @@
+{
+  "note": "Thorlabs CPS532 compact laser module: Ø11 mm aluminium tube along the STEP's Z, output lens at +Z (z = 35.5), cable and stereo plug off the back. Origin on the axis at mid-body (z = -37.3..35.5), so the beam leaves 36.4 mm ahead of it.",
+  "forward_axis": "+Z",
+  "origin": [0, 0, -0.9],
+  "attrs": {
+    "wavelength_nm": 532,
+    "emissionOffset_mm": 36.4
+  }
+}

@@ -5,6 +5,7 @@
 // the drop will turn it, before the click. Keep the two in step: same snap
 // distance, same in-beam types, same fold angles.
 
+import { Euler, MathUtils, Vector3 } from "three";
 import type { BeamSegment, Component } from "./types";
 
 /** Plan distance (mm) from a beam leg within which a drop lands in the beam. */
@@ -128,28 +129,34 @@ export function snapPlacement(
   x: number,
   y: number,
   ray?: { origin: readonly number[]; direction: readonly number[] },
-): { x: number; y: number; z: number; rotZ: number; key?: string;
+): { x: number; y: number; z: number; rotX: number; rotY: number; rotZ: number; key?: string;
   beamX: number; beamY: number } | null {
   if (!SNAP_TYPES.has(part.type)) return null;
   const hit = ray
     ? nearestLegToRay(beam, ray.origin, ray.direction) ?? nearestLeg(beam, x, y)
     : nearestLeg(beam, x, y);
   if (!hit) return null;
-  const rotZ = FOLD_TYPES.has(part.type)
+  const yaw = FOLD_TYPES.has(part.type)
     ? foldRotZ(part.type, hit.direction, "left")
     : headingDeg(hit.direction);
+  // Like fold_rotation on the server, level the interface before the world-Z turn.
+  const tilt = Number(part.attrs?.splitPlaneTiltY_deg ?? 0);
+  const rotation = new Euler(0, -tilt * MathUtils.DEG2RAD, yaw * MathUtils.DEG2RAD, "ZYX");
+  rotation.reorder("XYZ");
   // Centre the part's optical centre, not its origin, on the beam — the
   // server does the same through beam_tracer._optical_center.
   const attrs = (part.attrs ?? {}) as Record<string, unknown>;
   const cx = Number(attrs.centerX_mm ?? 0) || 0;
   const cy = Number(attrs.centerY_mm ?? 0) || 0;
   const cz = Number(attrs.centerZ_mm ?? 0) || 0;
-  const r = (rotZ * Math.PI) / 180;
+  const offset = new Vector3(cx, cy, cz).applyEuler(rotation);
   return {
-    x: hit.point[0] - (Math.cos(r) * cx - Math.sin(r) * cy),
-    y: hit.point[1] - (Math.sin(r) * cx + Math.cos(r) * cy),
-    z: hit.point[2] - cz,
-    rotZ,
+    x: hit.point[0] - offset.x,
+    y: hit.point[1] - offset.y,
+    z: hit.point[2] - offset.z,
+    rotX: rotation.x * MathUtils.RAD2DEG,
+    rotY: rotation.y * MathUtils.RAD2DEG,
+    rotZ: rotation.z * MathUtils.RAD2DEG,
     key: hit.key,
     // The beam point itself: what to send the server as the drop, so its own
     // plan-distance snap finds the same leg at distance zero.

@@ -1,121 +1,77 @@
-# OpticalTwin — web app (React + React Three Fiber)
+# OpticalTwin — Web クライアント（React + React Three Fiber）
 
-The frontend for the optical-setup layout editor. Talks to the Python backend (`../server.py`), which is the only thing that reads/writes USD — **USD stays the source of truth**.
+[English](#opticaltwin--web-client-react--react-three-fiber)
 
-## Prerequisites
+OpticalTwin の画面側です。Python のバックエンド（`../server.py`）と JSON でやり取りします。
+USD を読み書きするのはバックエンドだけで、このクライアントは USD に直接触れません。
+USD が信頼できる唯一の情報源だからです（[`docs/dev/ARCHITECTURE.md`](../README.md)）。
 
-Node.js 20+ (Ubuntu does not ship it by default):
+## セットアップと起動
+
+手順はリポジトリのルートの [README](../README.md#開発環境のセットアップ) にまとめています。
+要点だけ書くと、`.venv` を作ったあと、このフォルダーで次を実行します。
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-node --version   # should print v20.x
+npm install        # 初回のみ
+npm run dev:all    # ビルドチェック → バックエンド（:8000）と Vite（:5173）を同時に起動
 ```
 
-## Run (development)
+ブラウザーで **http://localhost:5173/** を開きます。
+Vite は `/api` と `/model` へのリクエストをバックエンドに転送するので、CORS の設定は不要です。
 
-Two terminals from the repo root:
+## 研究室サーバー用のビルド
 
 ```bash
-# Terminal 1 — backend
-source .venv/bin/activate
-python server.py           # http://localhost:8000
+npm run build      # app/dist/ に出力
+```
 
-# Terminal 2 — frontend
-cd app
-npm install                # first time only
-npm run dev                # http://localhost:5173
+本番環境では、バックエンドが `app/dist/` を配信します。
+サーバーへの反映手順は [`docs/dev/DEPLOYMENT.md`](../README.md) を参照してください。
+
+## 主な機能
+
+- **3D ビューポート：** React Three Fiber で描画します。Z 軸が上で、単位は USD と同じミリメートルです。
+- **Outliner：** 部品を光学素子の種類ごとに折りたためるツリーで表示します。
+- **Inspector：** X/Y/Z/rotZ の数値入力と、部品の属性を表示します。
+- **グループ化：** `Ctrl`（Mac は `Cmd`）+ クリックで複数選択し、`Ctrl+G` でグループ化、`Ctrl+Shift+G` で解除します。グループ内の部品をクリックするとグループ全体が選ばれ、移動や回転をしても相対位置は保たれます。ダブルクリックでグループ内に入って個別に編集し、`Esc` で戻ります。グループの情報は USD（`optics:groups`）に保存します。
+- **楽観的更新：** 移動はまず画面上の 3D に反映し、そのあとバックエンドに送ります。
+
+<!-- textlint-disable -->
+
+---
+
+# OpticalTwin — web client (React + React Three Fiber)
+
+The front end of OpticalTwin. It talks JSON to the Python backend (`../server.py`), which is the only thing that reads or writes USD — **USD stays the source of truth**.
+
+## Set up and run
+
+The full steps are in the [root README](../README.md#development-setup). In short, once `.venv` exists, from this folder:
+
+```bash
+npm install        # first time only
+npm run dev:all    # build check, then backend (:8000) and Vite (:5173) together
 ```
 
 Open **http://localhost:5173/**. Vite proxies `/api` and `/model` to the backend — no CORS issues.
 
-### One-command alternative
-
-From `app/`, with the venv already set up at `../.venv`:
-
-```bash
-npm run dev:all
-```
-
-This runs `npm run build` first (type-check + production build, fails fast on errors), then starts the backend and the Vite dev server together via `concurrently`.
-
 ## Build for the lab server
 
 ```bash
-cd app && npm run build    # outputs app/dist/
+npm run build      # outputs app/dist/
 ```
 
-The backend serves `app/dist/` automatically in production. See `../README.md`.
+The backend serves `app/dist/` in production. See `../README.md`.
 
 ## Features
 
-- **3D viewport** — React Three Fiber, Z-up (matches USD units in mm), OrbitControls, HDRI lighting
+- **3D viewport** — React Three Fiber, Z-up, millimetres to match USD
 - **Outliner** — collapsible component tree grouped by optical-element type
-- **Inspector** — numeric X/Y/Z/rotZ fields + component properties + physics panel
+- **Inspector** — numeric X/Y/Z/rotZ fields and component properties
 - **Grouping** — Ctrl/Cmd+click to multi-select, `Ctrl+G` to group, `Ctrl+Shift+G`
   to ungroup. Clicking a grouped part selects the whole group and moving or
   rotating it keeps the members rigid; double-click drills in to edit one part,
   `Esc` steps back out. Membership is stored in the USD layer (`optics:groups`).
 - **Optimistic editing** — moves update the 3D immediately, then POST to backend
 
----
-
-# OpticalTwin — ウェブアプリ（React + React Three Fiber）
-
-光学セットアップエディタのフロントエンドです。Python バックエンド（`../server.py`）と通信します。USD の読み書きはバックエンドのみが行います — **USDがシステムの唯一の情報源です。**
-
-## 必要環境
-
-Node.js 20以上（Ubuntuには標準でインストールされていません）:
-
-```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-node --version   # v20.x と表示されればOK
-```
-
-## 起動（開発環境）
-
-リポジトリのルートで2つのターミナルを開いてください:
-
-```bash
-# ターミナル1 — バックエンド
-source .venv/bin/activate
-python server.py           # http://localhost:8000
-
-# ターミナル2 — フロントエンド
-cd app
-npm install                # 初回のみ
-npm run dev                # http://localhost:5173
-```
-
-**http://localhost:5173/** をブラウザで開いてください。ViteがAPIリクエストをバックエンドに転送します。
-
-### 一括起動コマンド
-
-`../.venv` が既にセットアップ済みであれば、`app/` ディレクトリで:
-
-```bash
-npm run dev:all
-```
-
-`npm run build`（型チェック + 本番ビルド、失敗時は即エラー終了）を先に実行してから、`concurrently` でバックエンドとVite開発サーバーを同時に起動します。
-
-## ラボサーバー用ビルド
-
-```bash
-cd app && npm run build    # app/dist/ に出力されます
-```
-
-本番環境ではバックエンドが `app/dist/` を自動的に提供します。詳細は `../README.md` を参照してください。
-
-## 機能一覧
-
-- **3Dビューポート** — React Three Fiber、Z軸上向き（USDのmm単位に合わせた設定）、OrbitControls、HDRIライティング
-- **Outliner** — 光学素子の種類ごとに折りたためるコンポーネントツリー
-- **Inspector** — X/Y/Z/rotZ の数値入力、コンポーネントプロパティ、物理パネル
-- **グループ化** — Ctrl/Cmd+クリックで複数選択、`Ctrl+G` でグループ化、
-  `Ctrl+Shift+G` で解除。グループ内の部品をクリックするとグループ全体が選択され、
-  移動・回転しても相対位置は保たれます。ダブルクリックでグループ内に入って
-  個別編集、`Esc` で戻ります。グループ情報は USD（`optics:groups`）に保存されます。
-- **楽観的編集** — 3Dはすぐに更新し、その後バックエンドにPOSTで送信
+<!-- textlint-enable -->

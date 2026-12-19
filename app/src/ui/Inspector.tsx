@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import type {
   BeamNode,
   Board,
@@ -12,6 +12,7 @@ import { colorFor } from "./typeColor";
 import { displayName } from "./partLabels";
 import { displayType } from "./Outliner";
 import GroupInspector from "./GroupInspector";
+import { FigureInspector, LabelInspector } from "./LabelInspector";
 
 const AXES: Array<{ k: keyof Component; tkey: string; step: number }> = [
   { k: "x", tkey: "field_x", step: 25 },
@@ -26,7 +27,62 @@ const nodeRef = (n: BeamNode) => (typeof n === "string" ? n : n.ref);
 const nodePin = (n: BeamNode) => (typeof n === "string" ? undefined : n.pin);
 const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 
+type InspectorTab = "part" | "label" | "figure";
+type PartProps = ComponentProps<typeof PartInspector>;
+
+/**
+ * The right-hand panel, in three tabs: Part — the selected part, as it
+ * always was; Label — the selected figure label and the labelling actions;
+ * Figure — the picture as a whole. Like PowerPoint's Format pane, the options
+ * sit in one named place beside the bench instead of floating over it.
+ */
 export default function Inspector({
+  labels, figure, ...part
+}: PartProps & {
+  labels: ComponentProps<typeof LabelInspector>;
+  figure: ComponentProps<typeof FigureInspector>;
+}) {
+  const { t } = useSettings();
+  const [tab, setTab] = useState<InspectorTab>("part");
+  const labelId = labels.callout?.id ?? null;
+  // Follow what the user is doing: picking a label or entering 図注 mode shows
+  // the Label tab, picking a part outside that mode shows the Part tab.
+  useEffect(() => { if (labelId || labels.calloutMode) setTab("label"); },
+    [labelId, labels.calloutMode]);
+  const partName = part.component?.name ?? null;
+  useEffect(() => { if (partName && !labels.calloutMode) setTab("part"); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [partName]);
+
+  const tabs: { id: InspectorTab; label: string }[] = [
+    { id: "part", label: t("inspector_tab_part") },
+    { id: "label", label: t("inspector_tab_label") },
+    { id: "figure", label: t("inspector_tab_figure") },
+  ];
+  return (
+    <>
+      <div className="insp-tabs" role="tablist">
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            role="tab"
+            data-testid={`inspector-tab-${id}`}
+            aria-selected={tab === id}
+            className={tab === id ? "on" : ""}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "part" && <PartInspector {...part} />}
+      {tab === "label" && <LabelInspector {...labels} />}
+      {tab === "figure" && <FigureInspector {...figure} />}
+    </>
+  );
+}
+
+function PartInspector({
   component, prev, onEdit, onDelete, onDuplicate, beamPath, onPinBeamNode, footer,
   selection, group, components, onNudge, onCreateGroup, onUngroup, onRenameGroup,
   board, boardModels, onChangeBoardModel, modelOptions, onChangeModel, onEditAssembly,

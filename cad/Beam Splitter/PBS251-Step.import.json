@@ -1,0 +1,13 @@
+{
+  "note": "Thorlabs PBS251 1-inch polarizing beamsplitter cube, 420-680 nm. The STEP (inches) has its origin on a cube corner; the origin is moved to the cube centre, like BS013. The mesh interface normal Y+Z becomes Y-Z (up to sign) after the model's 90 degree X rotation, a +90 degree Y tilt from the standard X+Y normal.",
+  "forward_axis": "+Y",
+  "origin": [12.7, 12.7, -12.7],
+  "ignore_step_colors": true,
+  "color": [0.55, 0.78, 1.0],
+  "opacity": 0.6,
+  "attrs": {
+    "splitRatio": 0.5,
+    "splitPlaneTiltY_deg": 90,
+    "size_mm": 25.4
+  }
+}

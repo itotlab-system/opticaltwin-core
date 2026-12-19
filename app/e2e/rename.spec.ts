@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-// Renaming a project from its gallery card. The name edits in
-// place, the card keeps its parts, and the old name is gone.
+// Renaming a project from its gallery card. The name edits in place and may
+// be Japanese: it is a display title, so the project's folder (its URL) stays.
 
 import { cardAction, loginIfNeeded, openProject } from "./helpers";
 
@@ -19,47 +19,69 @@ function cardNamed(page: Page, name: string) {
   });
 }
 
-test("the card menu renames a project in place", async ({ page, baseURL }) => {
-  const project = `e2e-rename-${Date.now()}`;
-  const renamed = `e2e-renamed-${Date.now()}`;
+test("the card menu renames a project in place, in Japanese",
+  async ({ page, baseURL }) => {
+    const project = `e2e-rename-${Date.now()}`;
+    const renamed = `実験ベンチ ${Date.now()}`;
+    const api = baseURL!;
+
+    try {
+      await page.request.post(`${api}/api/projects`, {
+        data: { name: project, template: "4f_default" },
+      });
+
+      await page.goto("/");
+      await loginIfNeeded(page);
+
+      const card = cardNamed(page, project);
+      await expect(card).toBeVisible();
+      const boardBefore = await card.locator(".card-board").innerText();
+
+      await cardAction(page, project, "Rename");
+      const field = page.locator(".card-rename");
+      await expect(field).toBeFocused();
+      await field.fill(renamed);
+      await field.press("Enter");
+
+      await expect(cardNamed(page, renamed)).toBeVisible();
+      await expect(cardNamed(page, project)).toHaveCount(0);
+      expect(await cardNamed(page, renamed).locator(".card-board").innerText())
+        .toBe(boardBefore);
+
+      // Only the title changed: the project still lives at its old address.
+      const same = await (await page.request.get(
+        `${api}/api/projects/${project}`)).json();
+      expect(same.components.length).toBeGreaterThan(0);
+
+      // The renamed card still opens, and the toolbar shows the new name.
+      await openProject(page, renamed);
+      await expect(page.locator("canvas")).toBeVisible();
+      await expect(page.locator(".proj-name")).toHaveText(renamed);
+    } finally {
+      await page.request.post(`${api}/api/projects/${project}/remove`)
+        .catch(() => undefined);
+    }
+  });
+
+test("a project can be created with a Japanese name", async ({ page, baseURL }) => {
+  const title = `実験ベンチ ${Date.now()}`;
   const api = baseURL!;
+  let folder = "";
 
   try {
-    await page.request.post(`${api}/api/projects`, {
-      data: { name: project, template: "4f_default" },
+    const r = await page.request.post(`${api}/api/projects`, {
+      data: { name: title, template: "blank" },
     });
+    expect(r.ok()).toBe(true);
+    folder = (await r.json()).name;
+    expect(folder).toMatch(/^[A-Za-z0-9_-]+$/);
 
     await page.goto("/");
     await loginIfNeeded(page);
-
-    const card = cardNamed(page, project);
-    await expect(card).toBeVisible();
-    const boardBefore = await card.locator(".card-board").innerText();
-
-    await cardAction(page, project, "Rename");
-    const field = page.locator(".card-rename");
-    await expect(field).toBeFocused();
-    await field.fill(renamed);
-    await field.press("Enter");
-
-    await expect(cardNamed(page, renamed)).toBeVisible();
-    // The rename moved the setup rather than making a second copy of it.
-    await expect(cardNamed(page, project)).toHaveCount(0);
-    expect(await cardNamed(page, renamed).locator(".card-board").innerText())
-      .toBe(boardBefore);
-
-    expect((await page.request.get(`${api}/api/projects/${project}`)).status())
-      .toBe(404);
-    const moved = await (await page.request.get(
-      `${api}/api/projects/${renamed}`)).json();
-    expect(moved.components.length).toBeGreaterThan(0);
-
-    // The renamed card still opens.
-    await openProject(page, renamed);
-    await expect(page.locator("canvas")).toBeVisible();
+    await expect(cardNamed(page, title)).toBeVisible();
   } finally {
-    for (const name of [renamed, project]) {
-      await page.request.post(`${api}/api/projects/${name}/remove`)
+    if (folder) {
+      await page.request.post(`${api}/api/projects/${folder}/remove`)
         .catch(() => undefined);
     }
   }

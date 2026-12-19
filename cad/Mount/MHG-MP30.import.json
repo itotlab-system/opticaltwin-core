@@ -1,0 +1,10 @@
+{
+  "note": "OptoSigma MHG-MP30 kinematic mirror holder (□50, Ø30 seat), holding a GAEA-2.1 display head. The seat faces the STEP's -Y, so the beam arrives along +Y; origin is the seat centre on the front face (STEP x = -18.5, y = -12, z = 18.5).",
+  "forward_axis": "+Y",
+  "origin": [-18.5, -12.0, 18.5],
+  "color": [0.051269, 0.051269, 0.051269],
+  "ignore_step_colors": true,
+  "attrs": {
+    "beamApertureRadius_mm": 13.5
+  }
+}

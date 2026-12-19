@@ -17,6 +17,23 @@ resolves to the latest release, so a citation of it stays valid.
 
 ### Added
 
+- **Label tab for figure labels.** The Inspector has Part / Label / Figure
+  tabs. The Label tab edits the selected label's text, size, line, colours and
+  visibility in one place. *Label all optics* labels every optic at once with
+  the short codes a paper figure uses, numbered in beam order (L1, L2, BS, SLM,
+  CAM). New labels start in a journal style with no box and no leader line, and
+  *Apply this style to all labels* copies one label's look to the rest.
+- **Keyboard gizmo switch and in-line copies.** `R` / `G` switch the selected
+  part's gizmo between rotate and move. Holding `Ctrl+Shift` as you release a
+  move arrow leaves the original in place and drops a copy on the same axis.
+- **Project names in Japanese.** A project's name is now a display title and
+  may contain Japanese, spaces and punctuation. The folder on disk stays ASCII,
+  and renaming changes only the title.
+- **More manufacturer conversion recipes** for parts such as the PBS251
+  polarizing cube, CPS532 laser, LETO-3 and GAEA-2.1 SLMs, XRN25P/M and XRNV1/M
+  stages, and the MHG-MP30 mount. The STEP files themselves are not included;
+  download them from the vendor.
+
 - **Import manufacturer CAD from the browser (admin).** With
   `OT_ADMIN_PASSWORD` set, *Add a part → Import CAD* uploads a STEP file,
   converts it in a separate process, and opens it in a preview: click a point
@@ -36,6 +53,12 @@ resolves to the latest release, so a citation of it stays valid.
 
 ### Changed
 
+- **A selected group is outlined part by part.** Each member is traced in the
+  group colour instead of a dashed box that could take in parts outside the
+  group.
+- **Vite 6** for the web client, along with minor and patch dependency updates
+  (clears `npm audit`).
+
 - **Per-part conversion fixes are now files, not code.** How a STEP file is
   turned, where its zero point is, and its colours and `optics:` attributes
   live in `cad/<Folder>/<file>.import.json` beside it (see the CAD guide),
@@ -44,6 +67,14 @@ resolves to the latest release, so a citation of it stays valid.
   `mesh_opacity`.
 
 ### Fixed
+
+- **A beamsplitter split the beam in the wrong direction** when it was rotated
+  about more than one axis, or when its CAD model's splitting face is not the
+  standard one (the PBS251 splits in YZ). The split now follows the part as it
+  is shown.
+- **Parts built from cylinders let the beam pass through.** Only box-shaped
+  parts stopped the beam. Cylinder-built parts (rods, filter discs, simple
+  laser stand-ins) now stop it too.
 
 - **"Edited 1 day ago" on every card after an update.** A card's edit time came
   from the scene file's modification time, which also changes on a `git pull`

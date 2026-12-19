@@ -52,6 +52,15 @@ type = "beamsplitter"
 target = "Beam Splitter/BSW10R-Step.step"
 step_url = ""
 
+# 1" polarizing cube. The STEP is in
+# inches with its origin on a corner; the recipe beside it centres it and
+# tints it like BS013.
+[[parts]]
+part = "PBS251"
+type = "beamsplitter"
+target = "Beam Splitter/PBS251-Step.step"
+step_url = ""
+
 [[parts]]
 part = "LA1417-AB"
 type = "lens"
@@ -472,6 +481,11 @@ step_url = ""
 # renders as the near-white default; the real body is black anodised, which is
 # what 0.051269 is across this catalogue.
 #
+# Hand edits a re-conversion would lose (2026-12-10): the two lens faces moved
+# out of CADMesh into a see-through LensGlass mesh, CADMesh drawn double-sided,
+# and the metallic finish of the other black mounts (metalness 0.9 /
+# roughness 0.08).
+#
 # NOTE: the leading "=" in "--source-forward-axis=-Y" is required. Written with
 # a space, argparse reads "-Y" as a flag and the import fails.
 [[parts]]
@@ -531,6 +545,11 @@ the parts you own yourself rather than redistributing the model."""
 #       --preserve-step-shells \
 #       --ignore-step-colors --color 0.051269 0.051269 0.051269 \
 #       --attr beamApertureRadius_mm=10.0
+#
+# The model has two hand edits a re-conversion would lose: the see-through
+# filter disc (MirrorCylinder, opacity 0.35), and the filter's two flat faces
+# cut out of CADMesh_001 -- the STEP makes body and glass one solid, so the
+# glass came out opaque black and hid the disc.
 #
 # Rotating holder for a Ø50 reflective variable-ND filter (VND-50/VND-50U); the
 # filter turns 360° continuously and clamps where you leave it. Same Z-up
@@ -987,6 +1006,21 @@ type = "mount"
 target = "Mount/XYT1_M-Step.step"
 step_url = ""
 
+# Crossed-roller stage stack under the laser, PBS and SLM
+# (XRNV1/M engraved). Thorlabs' file is named "...-Right-Handed";
+# saved here without the suffix. Recipes beside them make them black.
+[[parts]]
+part = "XRN25P/M"
+type = "mount"
+target = "Mount/XRN25P_M-Step.step"
+step_url = ""
+
+[[parts]]
+part = "XRNV1/M"
+type = "mount"
+target = "Mount/XRNV1_M-Step.step"
+step_url = ""
+
 [[parts]]
 part = "RLA300/M"
 type = "mount"
@@ -1166,3 +1200,130 @@ part = "P5-405BPM-FC-1"
 type = "laser"
 target = "Laser Source/P5-405BPM-FC-1-Step.step"
 step_url = ""
+
+# ---------------------------------------------------------------------------
+# SLM bench parts (2026-12-10)
+# ---------------------------------------------------------------------------
+# Holoeye GAEA-2.1 4K LCOS SLM: the HED 7000 display on its bent flex, plus the
+# driver housing. Holoeye sends CAD on request from the product page.
+#
+#   python -m opticaltwin.cad_importer cad/SLM/GAEA-2.1.step \
+#       --component-name "SLM/GAEA-2.1" --type slm \
+#       --source-forward-axis=+X --source-roll-deg -90 \
+#       --source-origin -75.5 68.7 124.0 \
+#       --preserve-step-parts --color 0.051269 0.051269 0.051269 \
+#       --part-color Flex_Leiterpl=0.61,0.16,0.015 \
+#       --part-color Deckglas=0.02,0.025,0.035 \
+#       --part-color Si_Chip=0.12,0.12,0.14 \
+#       --part-color Geh_useschale=0.051269,0.051269,0.051269 \
+#       --part-color Rahmen=0.051269,0.051269,0.051269 \
+#       --part-color Device_Mount=0.051269,0.051269,0.051269 \
+#       --attr activeWidth_mm=15.56 --attr activeHeight_mm=9.22 \
+#       --attr reflective=1 --attr slmKind=LCOS
+#
+# Converted by hand, like EXULUS-SE1: the STEP paints everything one light grey,
+# but the real driver housing is black anodised with an orange polyimide flex,
+# and part colours need --preserve-step-parts, which a recipe cannot express.
+# The recipe beside the STEP keeps the axis, roll and origin for the admin
+# import. The cover glass faces the STEP's -X and the STEP is Z-up, hence +X
+# with a -90 roll; the origin is the centre of the cover glass.
+[[parts]]
+part = "GAEA-2.1"
+vendor = "Holoeye"
+type = "slm"
+target = "SLM/GAEA-2.1.step"
+product_page = "https://holoeye.com/products/spatial-light-modulators/"
+step_url = ""
+
+# Holoeye LETO-3: the same HED 7000 display and
+# device mount, with the slim LETO driver on a curved flex. Converted by hand
+# like the GAEA, for the part colours:
+#   python -m opticaltwin.cad_importer cad/SLM/LETO-3.step \
+#       --component-name "SLM/LETO-3" --type slm \
+#       --source-forward-axis=-Y --source-roll-deg -90 \
+#       --source-origin 0 139.45 2.1 \
+#       --preserve-step-parts --color 0.051269 0.051269 0.051269 \
+#       --part-color Flex_Leiterpl=0.61,0.16,0.015 \
+#       --part-color Deckglas=0.02,0.025,0.035 \
+#       --part-color Si_Chip=0.12,0.12,0.14 \
+#       --attr activeWidth_mm=12.29 --attr activeHeight_mm=6.91 \
+#       --attr reflective=1 --attr slmKind=LCOS
+# (the Oberschale/Unterschale/Rahmen/Device_Mount part colours are the black
+# default spelt out, as for the GAEA). Holoeye's file: LETO-3_flex_cable_curved.
+[[parts]]
+part = "LETO-3"
+vendor = "Holoeye"
+type = "slm"
+target = "SLM/LETO-3.step"
+product_page = "https://holoeye.com/products/spatial-light-modulators/"
+step_url = ""
+
+# Compact Ø11 mm laser module. The STEP has no
+# colours, so like the GAEA it is converted by hand to paint the aluminium tube
+# silver and the cable and stereo plug black (the recipe beside it keeps the
+# axis, origin and attrs):
+#   python -m opticaltwin.cad_importer cad/Laser/CPS532-Step.step \
+#       --component-name "Laser/CPS532-Step" --type laser \
+#       --source-forward-axis=+Z --source-origin 0 0 -0.9 \
+#       --preserve-step-parts --color 0.60 0.61 0.63 \
+#       --part-color font_Lens=0.05,0.25,0.12 --part-color Cable_boot=0.02,0.02,0.02 \
+#       --part-color Cable=0.02,0.02,0.02 --part-color Stereo_Connector=0.02,0.02,0.02 \
+#       --part-color Upper_Part=0.60,0.61,0.63 --part-color PCB_cover=0.60,0.61,0.63 \
+#       --part-color boots_holder=0.60,0.61,0.63 --part-color Lens_holder=0.60,0.61,0.63 \
+#       --metalness 0.7 --roughness 0.35 \
+#       --attr wavelength_nm=532 --attr emissionOffset_mm=36.4
+# The output lens is at +Z; the origin is mid-body on the axis, so the beam
+# leaves 36.4 mm ahead of it.
+[[parts]]
+part = "CPS532"
+type = "laser"
+target = "Laser/CPS532-Step.step"
+step_url = ""
+
+# Kinematic mount holding the GAEA-2.1 display head. Auto-
+# converted from the recipe beside it (seat faces the STEP's -Y; origin on the
+# seat centre, front face). The rear body is one block in the STEP.
+[[parts]]
+part = "MHG-MP30"
+vendor = "OptoSigma"
+type = "mount"
+target = "Mount/MHG-MP30.stp"
+product_page = "https://www.optosigma.com/uk_en/kinematic-mirror-holder-production-model-for-30mm-mirror.html"
+step_url = ""
+
+[[parts]]
+part = "CP33T/M"
+type = "mount"
+target = "Cage/CP33T_M-Step.step"
+step_url = ""
+
+# Converted by hand as type mount (like LHF-50.8-EE): cad/Holder is converted
+# as post holders otherwise. The recipe beside it holds the axis, roll and origin:
+#   python -m opticaltwin.cad_importer cad/Holder/LHF-100.stp \
+#       --component-name "Holder/LHF-100" --type mount \
+#       --source-forward-axis=+X --source-roll-deg -90 --source-origin -13 0 0 \
+#       --ignore-step-colors --color 0.051269 0.051269 0.051269 \
+#       --attr beamApertureRadius_mm=47.5
+[[parts]]
+part = "LHF-100"
+vendor = "OptoSigma"
+type = "mount"
+target = "Holder/LHF-100.stp"
+product_page = "https://jp.optosigma.com/en_jp/lhf-100.html"
+step_url = ""
+
+[[parts]]
+part = "SLB-100-300PM"
+vendor = "OptoSigma"
+type = "lens"
+target = "Lens/SLB-100-300PM.stp"
+product_page = "https://jp.optosigma.com/en_jp/slb-100-300pm.html"
+step_url = ""
+
+# Suruga Seiki F60-35 (prism holder) and F44-80 (slide lens holder) publish only
+# a 2D DXF, so they are stand-ins written by scripts/suruga_standins.py into
+# components/Holder/, with no STEP here.
+
+# components/Beam Splitter/BS013-Step/model.usda (from cad/Beam Splitter/BS013-Step.step) was tinted
+# light blue at opacity 0.6 by hand on 2026-12-10: as colourless glass at 0.35
+# the cube all but vanished on the bench.

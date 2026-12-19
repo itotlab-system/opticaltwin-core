@@ -7,7 +7,7 @@ import json
 import math
 
 from flask import Blueprint, abort, jsonify, request
-from pxr import Usd, Sdf
+from pxr import Usd
 
 from opticaltwin import optics_lib as ol
 from opticaltwin import templates as tpl
@@ -17,7 +17,7 @@ from backend import config
 from backend import scene
 from backend.activity import _activity_path, _last_edit
 from backend.board import _board
-from backend.history import _forget_history, _rename_history
+from backend.history import _forget_history
 from backend.lasers import (
     BEAM_HEIGHT_RANGE_MM,
     DEFAULT_BEAM_HEIGHT_MM,
@@ -60,6 +60,9 @@ def _project_summary(name):
     last_editor, last_edited_at = _last_edit(name)
     return dict(
         name=name,
+        # What the card and the bench toolbar print. The folder name is only
+        # the project's address; see _clean_title.
+        title=meta["title"] or name,
         **_scene_summary(setup),
         modified=modified,
         folder=meta["folder"],
@@ -123,11 +126,13 @@ def _scene_summary(setup):
 # (see _project_summary). Filing something away would report it as edited and
 # redraw its picture. And nothing in the 3D scene depends on it.
 #
-# It is a file inside the project folder so it travels by itself: rename moves
-# the folder, duplicate copytrees it, and git syncs it with the project.
+# It is a file inside the project folder so it travels by itself: duplicate
+# copytrees it and git syncs it with the project. It also holds the project's
+# display name (see _clean_title), so a rename never moves the folder.
 PROJECT_META_FILE = "project.json"
 
 FOLDER_MAX_LEN = 60
+TITLE_MAX_LEN = 80
 
 def _project_meta_path(name):
     return os.path.join(config.PROJECTS_DIR, name, PROJECT_META_FILE)
@@ -148,6 +153,7 @@ def _project_meta(name):
     except (OSError, ValueError):
         pass
     return dict(
+        title=_clean_title(meta.get("title")),
         folder=_clean_folder(meta.get("folder")),
         archived=bool(meta.get("archived")),
     )
@@ -160,10 +166,23 @@ def _clean_folder(raw):
     typed. It is only trimmed, length-capped, and stripped of the control
     characters and newlines that would break the tab strip.
     """
+    return _clean_label(raw, FOLDER_MAX_LEN)
+
+def _clean_title(raw):
+    """A project's display name, as typed: Japanese, spaces and all.
+
+    The folder under projects/ is the project's address -- its URL, its key
+    for undo history and per-browser settings, and a path git and USD both
+    handle -- so it stays ASCII. What people read is this label, kept in the
+    sidecar, so it can be whatever they would call the bench.
+    """
+    return _clean_label(raw, TITLE_MAX_LEN)
+
+def _clean_label(raw, max_len):
     if not isinstance(raw, str):
         return ""
     label = re.sub(r"[\x00-\x1f\x7f]", " ", raw).strip()
-    return label[:FOLDER_MAX_LEN]
+    return label[:max_len].strip()
 
 def _write_project_meta(name, meta):
     """Save filing info, or delete the sidecar once there is nothing to say.
@@ -173,13 +192,17 @@ def _write_project_meta(name, meta):
     for every project nobody has filed.
     """
     path = _project_meta_path(name)
-    if not meta["folder"] and not meta["archived"]:
+    if meta["title"] == name:
+        meta["title"] = ""      # the folder name already says it
+    if not meta["title"] and not meta["folder"] and not meta["archived"]:
         try:
             os.remove(path)
         except OSError:
             pass
         return meta
     payload = {}
+    if meta["title"]:
+        payload["title"] = meta["title"]
     if meta["folder"]:
         payload["folder"] = meta["folder"]
     if meta["archived"]:
@@ -233,21 +256,52 @@ def _clone_template_available(template):
     source = setup_projects.clone_source_path(template)
     return bool(source) and os.path.exists(source)
 
-def _clean_project_name(raw):
-    """A typed-in project name reduced to something safe to use as a folder.
-
-    Spaces and punctuation become underscores rather than being rejected, so a
-    user typing "SLM imaging" gets `SLM_imaging` instead of an error.
-    """
-    name = re.sub(r"[^A-Za-z0-9_\-]", "_", (raw or "").strip())
-    if not name or not SAFE.match(name):
+def _typed_title(raw):
+    """The display name from a request body, or a 400 if nothing is left."""
+    title = _clean_title(raw)
+    if not title:
         abort(400, "invalid name")
-    return name
+    return title
+
+def _folder_for(title):
+    """The ASCII folder a new project lives in, derived from its title.
+
+    Whatever ASCII the title has is kept, so "SLM imaging" lives in
+    `SLM_imaging` and is still recognisable on disk and in git; a title with
+    none ("実験ベンチ") gets `project`, `project_2`, ... A name that is
+    already a safe folder name is used exactly as typed: scripts and tests
+    create a project and then address it by the name they sent.
+    """
+    if SAFE.match(title) and len(title) <= FOLDER_MAX_LEN:
+        return _unique_project_name(title)
+    base = re.sub(r"[^A-Za-z0-9_\-]+", "_", title)
+    base = re.sub(r"_+", "_", base).strip("_-")[:FOLDER_MAX_LEN] or "project"
+    return _unique_project_name(base)
+
+def _title_taken(title, except_name=None):
+    """Whether another project already shows this name on its card.
+
+    Two cards reading the same are the confusion a 409 used to prevent when the
+    name was the folder; it is the label people pick a bench by now.
+    """
+    if not os.path.isdir(config.PROJECTS_DIR):
+        return False
+    for name in os.listdir(config.PROJECTS_DIR):
+        if name == except_name or not SAFE.match(name):
+            continue
+        if not os.path.exists(os.path.join(config.PROJECTS_DIR, name, "setup.usda")):
+            continue
+        if (_project_meta(name)["title"] or name) == title:
+            return True
+    return False
 
 @bp.post("/api/projects")
 def new_project():
     body = request.get_json(force=True)
-    name = _clean_project_name(body.get("name"))
+    title = _typed_title(body.get("name"))
+    if _title_taken(title):
+        abort(409, "project already exists")
+    name = _folder_for(title)
     template = body.get("template", "blank")
     laser_asset = None
     if template == FROM_LASER_TEMPLATE:
@@ -266,8 +320,6 @@ def new_project():
         template = "blank"
     elif template not in NEW_PROJECT_TEMPLATE_KEYS and template not in setup_projects.CLONE_TEMPLATES:
         abort(400, "unknown template")
-    if os.path.exists(os.path.join(config.PROJECTS_DIR, name, "setup.usda")):
-        abort(409, "project already exists")
     if not os.path.isdir(config.LIB_DIR) or not os.listdir(config.LIB_DIR):
         ol.build_component_library(config.LIB_DIR)   # ensure the catalogue exists
     try:
@@ -277,6 +329,9 @@ def new_project():
         # It must come back as a response the browser can show; this used to
         # raise SystemExit, which killed the worker mid-request.
         abort(400, str(exc))
+    meta = _project_meta(name)
+    meta["title"] = title
+    _write_project_meta(name, meta)
     if laser_asset:
         _place_starting_laser(name, laser_asset, beam_height)
     return jsonify(ok=True, name=name)
@@ -308,6 +363,9 @@ def duplicate_project(name):
     # duplicate a project to work on it, and a copy born hidden looks lost.
     meta = _project_meta(new_name)
     meta["archived"] = False
+    if meta["title"]:
+        # The copy's card must not read the same as its original's.
+        meta["title"] = _clean_title(meta["title"] + new_name[len(stem):])
     _write_project_meta(new_name, meta)
     # Nobody has edited the copy yet; its original's tally stays with it.
     try:
@@ -344,43 +402,30 @@ def update_project_meta(name):
 
 @bp.post("/api/projects/<name>/rename")
 def rename_project(name):
-    """Rename a project folder.
+    """Change the name a project's card shows. Its folder stays put.
 
-    The whole folder moves — setup.usda, notes.md, whatever else the team put
-    there — so the relative `../../components/...` references inside the layer
-    resolve unchanged (same depth, same reasoning as duplicate_project).
+    The folder is the project's address -- URL, undo history, pins, viewport
+    settings and pending clipboards all key on it -- and it is ASCII, while the
+    name people want is often Japanese. So a rename only rewrites the title in
+    project.json: nothing on disk moves, and the layer (whose mtime is the
+    thumbnail's cache key) is not touched.
 
-    USD's layer registry is keyed by path and holds only layers something
-    still references — normally nothing does between requests, but Flask is
-    threaded and a request in flight does. Such a layer is re-keyed to the new
-    path, so it can't keep the old name claimed and hand its stale in-memory
-    scene to whatever project is created with that name next.
+    Not wrapped in @records_history, for the same reason as the folder label:
+    the name is not part of the scene.
     """
     if not SAFE.match(name):
         abort(400)
-    old_dir = os.path.join(config.PROJECTS_DIR, name)
-    if not os.path.exists(os.path.join(old_dir, "setup.usda")):
+    if not os.path.exists(os.path.join(config.PROJECTS_DIR, name, "setup.usda")):
         abort(404, "no such project")
 
-    new_name = _clean_project_name((request.get_json(force=True) or {}).get("name"))
-    if new_name == name:
-        return jsonify(ok=True, name=name, project=_project_summary(name))
-    new_dir = os.path.join(config.PROJECTS_DIR, new_name)
-    if os.path.exists(new_dir):
-        abort(409, "project already exists")
-
-    layer = Sdf.Layer.Find(os.path.join(old_dir, "setup.usda"))
-    os.rename(old_dir, new_dir)
-    if layer:
-        # Re-key before anything reopens the new path -- two layers may not
-        # share an identifier, and project_setup() opens a stage of its own.
-        layer.identifier = os.path.join(new_dir, "setup.usda")
-
-    _rename_history(name, new_name)
-    old_glb = os.path.join(config.BUILD_DIR, f"{name}.glb")
-    if os.path.exists(old_glb):
-        os.remove(old_glb)
-    return jsonify(ok=True, name=new_name, project=_project_summary(new_name))
+    title = _typed_title((request.get_json(force=True) or {}).get("name"))
+    meta = _project_meta(name)
+    if title != (meta["title"] or name):
+        if _title_taken(title, except_name=name):
+            abort(409, "project already exists")
+        meta["title"] = title
+        _write_project_meta(name, meta)
+    return jsonify(ok=True, name=name, project=_project_summary(name))
 
 @bp.post("/api/projects/<name>/remove")
 def remove_project(name):

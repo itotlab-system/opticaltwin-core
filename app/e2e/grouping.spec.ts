@@ -329,13 +329,13 @@ test("the group outline shows only while the group is selected",
       await page.keyboard.press("Control+g");
       await expect(page.locator(".outliner .group-head")).toHaveCount(0);
 
-      // The dashed box is WebGL and can't be asserted on, but its name label is
-      // a drei <Html> overlay in the DOM that mounts and unmounts with it — so
-      // the label stands in for the whole outline here.
+      // The members' outline is WebGL and can't be asserted on, but the group's
+      // name label is a drei <Html> overlay in the DOM shown on the same
+      // condition — so the label stands in for the whole highlight here.
       const label = page.locator(".group-label");
       await expect(label).toHaveCount(1);
 
-      // Deselecting must leave the viewport clean: no box for an idle group.
+      // Deselecting must leave the viewport clean: no highlight for an idle group.
       await page.keyboard.press("Escape");
       await expect(page.locator(".outliner .node.sel")).toHaveCount(0);
       await expect(label).toHaveCount(0);

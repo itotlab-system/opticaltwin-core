@@ -27,7 +27,7 @@ import FigureExportDialog, {
 import { AnchorStore } from "./scene/anchors";
 import { composeFigure } from "./figureExport";
 import { CARD_HEIGHT, CARD_WIDTH, toCardPicture } from "./galleryThumbnail";
-import { visibleCallouts } from "./callouts";
+import { isLabelledPart, visibleCallouts } from "./callouts";
 import { useSettings } from "./settings";
 import { api } from "./api";
 import { buildSnapshotFilename, downloadBlob } from "./snapshot";
@@ -153,7 +153,7 @@ export default function App() {
     refreshGallery, createProject, deleteProject, duplicateProject, fileProject,
     renameProject,
   } = useGallery({
-    t, current, setCurrent, openProject, openPhotoBuilder: () => setPhotoOpen(true),
+    t, openProject, openPhotoBuilder: () => setPhotoOpen(true),
   });
 
   // A leg that no longer exists (parts moved, a part was deleted) must not
@@ -194,6 +194,10 @@ export default function App() {
       refreshGallery();
       return;
     }
+
+    // A bench opened straight from its URL has no gallery list yet, and the
+    // toolbar takes the project's display name from it.
+    if (!projects.some((p) => p.name === current)) void refreshGallery();
 
     (async () => {
       setStatus(t("loading"));
@@ -324,8 +328,30 @@ export default function App() {
   const {
     calloutMode, setCalloutMode, selectedCalloutId, setSelectedCalloutId,
     calloutsVisible, setCalloutsVisible,
-    addCalloutFor, updateCallout, deleteCallout,
-  } = useCallouts({ current, callouts, components, setData });
+    addCalloutFor, labelAllParts, applyStyleToAll, updateCallout, deleteCallout,
+  } = useCallouts({ current, callouts, components, beam, setData });
+
+  const selectedCallout = callouts.find((c) => c.id === selectedCalloutId) ?? null;
+
+  function toggleCalloutMode() {
+    setIsPlacing(false);
+    setPinMode(false);
+    // Entering the mode turns the layer back on: labelling parts you
+    // cannot see is the one state this button must never leave you in.
+    setCalloutMode((v) => {
+      if (!v) setCalloutsVisible(true);
+      return !v;
+    });
+    setSelection([]);
+    setSelectedPinId(null);
+  }
+
+  function toggleCalloutsVisible() {
+    setCalloutsVisible((v) => {
+      if (v) { setCalloutMode(false); setSelectedCalloutId(null); }
+      return !v;
+    });
+  }
   const selected = selection.length === 1 ? selection[0] : null;
   // Sources and whether any is emitting. `laserOn` is absent on lasers placed
   // before the switch existed, which means on. The switch covers every emitter
@@ -776,6 +802,23 @@ export default function App() {
     await pasteComponents(selection, 1);
   }
 
+  // Ctrl+Shift+drag on the move gizmo: the copies land where the drag ended,
+  // the originals stay. Not pasted, so the clipboard is left alone.
+  async function onCopyDrag(names: string[], dx: number, dy: number, dz: number) {
+    if (!current) return;
+    await flushPendingSave();     // the server copies what is saved
+    setStatus(t("pasting"));
+    try {
+      const r = await api.duplicateComponents(current, names, dx, dy, undefined, dz);
+      setData(r);
+      setEnteredGroupId(null);
+      setSelection(r.names);      // keep dragging copies off the new one
+      setStatus(t("pasted_n", { n: r.names.length }));
+    } catch {
+      setStatus(t("paste_failed", { project: "" }));
+    }
+  }
+
   function handleStartPlacing() {
     setAssemblyDraft(null);
     setPinMode(false);
@@ -934,7 +977,7 @@ export default function App() {
     calloutMode, setCalloutMode, setSelectedCalloutId,
     selectedPinId, setSelectedPinId, pins, setPinMode, onDeletePin: handleDeletePin,
     onDelete, createGroup, ungroup, onUndo, onRedo, onCopy, onPaste,
-    onDuplicateSelection,
+    onDuplicateSelection, setTransformMode,
   });
 
   // ----- render -----
@@ -974,7 +1017,9 @@ export default function App() {
           {t("back_projects")}
         </button>
 
-        <span className="proj-name">{current}</span>
+        <span className="proj-name">
+          {projects.find((p) => p.name === current)?.title ?? current}
+        </span>
         <div className="spacer" />
         <span className="status">{status}</span>
 
@@ -1062,18 +1107,7 @@ export default function App() {
             data-testid="callout-mode"
             className={calloutMode ? "active" : "ghost"}
             aria-pressed={calloutMode}
-            onClick={() => {
-              setIsPlacing(false);
-              setPinMode(false);
-              // Entering the mode turns the layer back on: labelling parts you
-              // cannot see is the one state this button must never leave you in.
-              setCalloutMode((v) => {
-                if (!v) setCalloutsVisible(true);
-                return !v;
-              });
-              setSelection([]);
-              setSelectedPinId(null);
-            }}
+            onClick={toggleCalloutMode}
             title={calloutMode ? t("callouts_off_hint") : t("callouts_on_hint")}
           >
             {t("callouts_label")}
@@ -1082,12 +1116,7 @@ export default function App() {
             className={calloutsVisible ? "ghost" : "active"}
             aria-pressed={!calloutsVisible}
             aria-label={t("callouts_eye")}
-            onClick={() => {
-              setCalloutsVisible((v) => {
-                if (v) { setCalloutMode(false); setSelectedCalloutId(null); }
-                return !v;
-              });
-            }}
+            onClick={toggleCalloutsVisible}
             title={calloutsVisible ? t("callouts_hide") : t("callouts_show")}
           >
             <EyeIcon off={!calloutsVisible} />
@@ -1327,6 +1356,7 @@ export default function App() {
               groups={groups}
               enteredGroupId={enteredGroupId}
               transformMode={transformMode}
+              onCopyDrag={onCopyDrag}
               onSelect={handleSelect}
               onDrillIn={handleDrillIn}
               isPlacing={isPlacing}
@@ -1402,6 +1432,29 @@ export default function App() {
               }
               onChangeModel={onChangeModel}
               onEditAssembly={isPlacedAssembly ? () => { void editSelectedAssembly(); } : undefined}
+              labels={{
+                callout: selectedCallout,
+                target: selectedCallout
+                  ? components.find((c) => c.name === selectedCallout.target) ?? null
+                  : null,
+                labelCount: callouts.length,
+                partCount: components.filter(isLabelledPart).length,
+                calloutMode,
+                onChange: updateCallout,
+                onDelete: deleteCallout,
+                onLabelAll: () => {
+                  const n = labelAllParts();
+                  setStatus(t("label_all_done", { n }));
+                },
+                onApplyToAll: applyStyleToAll,
+                onToggleMode: toggleCalloutMode,
+              }}
+              figure={{
+                labelsVisible: calloutsVisible,
+                onToggleLabels: toggleCalloutsVisible,
+                onExport: () => setFigureExport(figureExport ?? DEFAULT_FIGURE_SETTINGS),
+                canExport: viewportReady,
+              }}
             />
           )}
         </aside>

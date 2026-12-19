@@ -355,7 +355,7 @@ const mountPlateEndAlignments = (
             .normalize();
           if (!rodPerpendicularToFace(axis, worldNormal)) continue;
 
-          // The saved matsu2 pose is the reference relationship: the Rod body
+          // the saved reference pose is the reference relationship: the Rod body
           // endpoint meets the actual housing face. Apply that same
           // face-relative relationship for every side and world orientation.
           const plane = faceSign * faceOffset;
@@ -633,7 +633,7 @@ export function nearestRodAlignmentState(
       // Center and face contact have already passed their independent
       // ±0.25 mm checks. Here the distance only associates both results with
       // the same hole; using the exact tolerance again would reject a Rod
-      // that is within the allowed angle (e.g. matsu2's 1° pose).
+      // that is within the allowed angle (e.g. a pose 1° off).
       if (parallel && lineDistance <= GUIDE_SNAP_MM) {
         return [{
           start: centered.start,
